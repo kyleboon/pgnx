@@ -1,9 +1,9 @@
 # pgnx: Engine Analysis Design (`pgnx analyze`, a port of uci-analyser)
 
 **Date:** 2026-10-30
-**Status:** Draft
+**Status:** Approved (reviewed 2026-11-25 against uci-analyser `analyse.cpp` `sendGame`/`saveEvaluation`/`worse_move`, `engine.cpp` `initEngine`; the decisions settled by that review are in [Review amendments](#review-amendments-2026-11-25), which override the earlier text where they differ; A1–A20). Plan: [`docs/superpowers/plans/2026-10-30-pgnx-engine-analysis.md`](../plans/2026-10-30-pgnx-engine-analysis.md). Tracking: beads epic `pgnx-engine`.
 **Module:** `github.com/kyleboon/pgnx`
-**Builds on:** [Phase 1](2026-08-07-pgnx-go-port-design.md), [Phase 2](2026-10-28-pgnx-phase2-filter-design.md), [Phase 3](2026-10-29-pgnx-phase3-positions-eco-design.md) (all complete)
+**Builds on:** [Phase 1](2026-08-07-pgnx-go-port-design.md), [Phase 2](2026-10-28-pgnx-phase2-filter-design.md), [Phase 3](2026-10-29-pgnx-phase3-positions-eco-design.md), [Phase 4](2026-11-04-pgnx-phase4-dedup-design.md) (all complete) and the `pipeline` package of [ADR 0002](../../adr/0002-pipeline-package-owns-pgn-extract-semantics.md)
 **Oracle:** David J. Barnes' *uci-analyser* (C++, 2013–2021, GPL-3.0, `~/code/uci-analyser`), **not** pgn-extract. Nothing in this document is covered by the pgn-extract golden corpus or by `CONFORMANCE.md`'s byte-parity rule; see [Conformance](#conformance).
 
 ## Context
@@ -74,7 +74,7 @@ spec adds the middle.
 | Legacy XML | `-f xml` on `analyze` reproduces uci-analyser's element layout (`gamelist`, `game`, `tags`, `moves`, `analysis`, `move`, `played`, `evaluation`) so chessplag-style consumers keep working. Values stay in **side-to-move perspective** there, as in the original. Additions are attribute-only (`depth` on `evaluation`, `limit` on `analysis`). The `--annotate` text format is **not** ported: it is neither PGN nor XML and has no consumer. |
 | JSONL | `-f jsonl`: one object per game (`tags`, `engine`, `limits`, `plies[]` with `ply`, `color`, `played`, `score`, `best`, `loss`, `lines[]`, `summary`). Scores in white's perspective, mates as `{"mate": n}`. |
 | Engine failure | Cannot start / no `uciok` → usage/environment error, exit 1, before any game is read. Engine dies mid-run → the current and all remaining games are counted failed, exit 2; the pool does not restart engines (a restart loop hides the real problem). |
-| Tests without an engine | The test suite never shells out to a real engine. `uci/internal/fakeuci` is a `chess`-powered stub (legal moves from `chess`, score = material in centipawns, mate from `chess` status, deterministic) that the test binary runs as itself via the `os.Args[0]` + env re-exec pattern. It speaks enough UCI for the handshake, options, `position`, `go` with every limit and `searchmoves`, `stop`, `quit`, and can be told to stop early or die on demand. |
+| Tests without an engine | The test suite never shells out to a real engine. `internal/fakeuci` (module-root `internal`, so `cmd/pgnx` tests can import it too; see amendment A2) is a `chess`-powered stub (legal moves from `chess`, score = material in centipawns, mate from `chess` status, deterministic) that the test binary runs as itself via the `os.Args[0]` + env re-exec pattern. It speaks enough UCI for the handshake, options, `position`, `go` with every limit and `searchmoves`, `stop`, `quit`, and can be told to stop early or die on demand. |
 
 ## Scope
 
@@ -130,8 +130,8 @@ github.com/kyleboon/pgnx
 │     engine.go         Start, handshake, SetOption, NewGame, Search, Close
 │     score.go          Score, Bound, Compare, Negate, Pawns
 │     info.go           parse "info …" lines (depth, seldepth, multipv, score, nodes, nps, time, pv)
-│     pool.go           Pool: N engines, Acquire/Release, ordered dispatch helper
-│     internal/fakeuci  chess-powered stub engine for tests
+│     pool.go           Pool: N engines, Acquire/Release, Close
+├── internal/fakeuci    NEW  chess-powered stub engine for tests (module-root internal: uci, analysis and cmd/pgnx tests all re-exec it)
 ├── analysis/           NEW  imports chess, pgn, replay, uci
 │     analyze.go        Analyzer, Options, Game → Report; book depth, colour selection, searchmoves fallback
 │     report.go         Report, Ply, Line, Summary, Report.Summary()
@@ -139,15 +139,18 @@ github.com/kyleboon/pgnx
 │     eval.go           FormatEval / ParseEval, FromGame (summary from tags or %eval comments)
 │     xml.go            WriteXML (uci-analyser layout)
 │     jsonl.go          WriteJSONL
-│     cache.go          Cache: JSONL load/append keyed by Zobrist+engine+limit
-├── filter/             + Options.Eval (EvalCriteria); EvaluateEval(game, summary) as a final step
-├── output/             + Options.StripEval (removes [%eval …] comments)
-└── cmd/pgnx/           + analyze.go; filter/info/convert flag additions
+│     cache.go          Cache: JSONL load/append keyed by Zobrist+engine+options+limit+multipv+searchmoves
+│     criteria.go       Criteria (--max-acpl, --min-blunders, --min-top1 with a side prefix) matched against a Summary
+├── pgn/                + Commands / StripCommand: the [%name …] comment-command grammar (%eval, %clk, …)
+├── transform/          + Options.StripEval (--no-eval): removes [%eval …] from comments and drops comments left empty
+└── cmd/pgnx/           + analyze.go (its own exec loop: the in-order window over the pool); filter --engine and eval criteria in its route; info engine line
 ```
 
 Dependency direction holds: `chess` ← `uci`; `chess`,`pgn`,`replay`,`uci`
-← `analysis`; `filter` imports `analysis` only for the `Summary` type and
-`FromGame` (no engine code path); `cmd/pgnx` composes everything.
+← `analysis`; `filter`, `pipeline` and `output` are untouched and never
+import `analysis` or `uci` (amendments A1, A4, A5); `transform` gains
+`StripEval` through a `pgn` helper, not through `analysis`; only `cmd/pgnx`
+composes `analysis` with the pipeline.
 
 ## Library API
 
@@ -340,3 +343,191 @@ is the check.
 - Windows process handling beyond what `os/exec` gives for free.
 - Performance tuning beyond the pool and cache; a 20-ply search dominates
   everything pgnx does per game by orders of magnitude.
+
+## Review amendments (2026-11-25)
+
+The 2026-11-25 review of this spec against `analyse.cpp` and `engine.cpp`
+and against the pgnx tree as of commit `634d733` (the `pipeline` package of
+ADR 0002, the ordered `pgn.Move.Annotations` of beads
+`pgnx-ordered-annotations`) settled the following. Where an amendment
+differs from the text above, the amendment wins; the earlier text is kept
+so the change is auditable.
+
+- **A1. `analyze` is the pipeline's third caller; analysis is a
+  post-`Process` stage, not a pipeline stage.** The "Per-game pipeline"
+  section above predates `pipeline.New(Config).Process(g)`. Steps 1, 2
+  and the broken-game decision are `Process` (Normalise, replay,
+  keep-broken, ECO, the empty criteria, the transforms); steps 3–7 run in
+  the `analyze` command on the `Outcome` (`Outcome.Game`,
+  `Outcome.ReplayToEmit()`: a Broken outcome has no replay and passes
+  through in Source format unannotated, as `convert --keep-broken` does);
+  step 8 is the destination. `pipeline` gains no engine knowledge, no
+  import and no stage, as ADR 0002 scopes it to pgn-extract's semantics;
+  the analysis stage mutates the emitted game the way `dedupe`'s route
+  consults the seen-set after `Process`. Because `Process` is
+  concurrency-safe, the `analyze` worker runs `Process` + analyse +
+  annotate for its game while the main goroutine does what is
+  order-sensitive: `TagRegistry.Observe` in input order before dispatch,
+  and writing in input order as the window completes. The summary tags
+  need no registry seeding: the writer observes each game as it writes
+  it, and writes happen in input order, so their first-seen position is
+  deterministic under `--parallel`.
+- **A2. `fakeuci` lives at `internal/fakeuci`.** A package under
+  `uci/internal/` is importable only from `uci/...`; the CLI tests need
+  it too. `fakeuci.Hook()` is called first thing in each test package's
+  `TestMain` and turns the test binary into the stub when the
+  `PGNX_FAKEUCI` environment variable is set; `fakeuci.Path()` is
+  `os.Args[0]`, and `uci.Config.Env` carries the variable (and the knobs
+  below) to the child. Knobs, all environment variables read by the stub:
+  `FAKEUCI_STOP_AT_DEPTH` (emit `bestmove` after that depth, below the
+  requested one), `FAKEUCI_DIE_AFTER` (exit after that many `go`
+  commands), `FAKEUCI_DELAY_MS` (per-search latency, for pool-ordering
+  tests), `FAKEUCI_NO_ID` (never send `id name`), `FAKEUCI_IGNORE_QUIT`
+  (for kill-on-timeout), `FAKEUCI_ECHO` (echo every command received as
+  `info string echo <command>`, for handshake-order tests). Scores: material after the move from the
+  mover's perspective in centipawns, `mate 1` for a mating move, `cp 0`
+  for stalemate; ties broken by UCI string so the stub's own MultiPV ranking is
+  deterministic (the stub orders its lines itself and imports `chess`
+  only; it does not use `uci.Compare`);
+  one `info` line per depth 1..N and per MultiPV rank, `nodes = depth ×
+  1000`, `time = depth`.
+- **A3. Ordered annotations.** `pgn.Move.Annotations` is one ordered list
+  of NAGs, comments and variations. `Annotate` edits it as follows, in
+  this order per move: (1) `--nags`: the first NAG in 1..6 is replaced in
+  place and any further NAG in 1..6 removed; with no such NAG the new one
+  is inserted after the last leading comment (where `AddComment` puts
+  generated comments, so `e4 {c} $2` is the shape); (2) `--eval`: the
+  `[%eval …]` comment is inserted after the last non-variation annotation
+  and before the first variation, so an existing `e4 {c} (…)` becomes
+  `e4 {c} {[%eval 0.35]} (…)`, never `… (…) {[%eval]}`; (3)
+  `--best-lines`: new variations are appended at the end of the list,
+  after existing variations. Output follows the list order, so this
+  fixes the emitted shape.
+- **A4. Eval criteria live in `analysis`, and `filter` is unchanged.**
+  `analysis.Criteria{MaxACPL, MinBlunders, MinTop1}` with a `Side`
+  (`white:`/`black:`/`either:`, default either) per criterion,
+  `analysis.ParseCriterion`, and `Criteria.Match(Summary) bool`. The
+  `filter` command applies them in its route after `Process`, only for
+  games whose `Outcome.Matched` is true (so engine work never runs for a
+  game the cheap chain rejected), folding the result into the matched bit
+  before `decideBySelector`, exactly as `dedupe` folds the duplicate
+  disposition in. `filter` therefore keeps importing only `chess`, `pgn`,
+  `replay`; the spec's `filter.Options.Eval`/`EvaluateEval` are
+  withdrawn.
+- **A5. `--no-eval` is a transform, not an output option.**
+  `transform.Options.StripEval` removes every `[%eval …]` command from
+  every comment of the game (main line and variations) and drops a
+  comment left empty, using `pgn.StripCommand`, and removes the six
+  summary tags (`WhiteACPL`, `BlackACPL`, `WhiteBlunders`,
+  `BlackBlunders`, `WhiteTop1`, `BlackTop1`; `Annotator` is a standard
+  tag a human may have written and stays); `pgn.Commands` parses the
+  `[%name args]` grammar for `analysis.ParseEval` as well. A transform
+  runs inside `Process`, before the analysis stage, so `analyze --no-eval
+  --eval` re-analyses an already-annotated game with nothing stale left
+  behind, and `--skip-analyzed` after `--no-eval` finds nothing to skip
+  (allowed, pointless). `output.Options.StripEval` is withdrawn.
+- **A6. Terminal mate and stalemate get no `%eval`.** With `--eval`, the
+  terminal position is searched once unless it is checkmate or stalemate,
+  in which case the final move carries no `%eval` (no `#0`/`#-0` token:
+  neither is standard and `ParseEval` would need a special case). The
+  "written from `chess` status" wording in step 6 is withdrawn.
+- **A7. Which score a `%eval` comment carries.** Loss is always computed
+  within one search (best line vs played line of the position before the
+  move, as `worse_move` compares them). The `%eval` of move *i* is the
+  evaluation of the position *after* it: the best line's score of the
+  search at position *i+1* when that position was analysed (both colours,
+  not the last move), else the played line's score from the search at
+  position *i* (a `--color` run, or the last analysed move before an
+  unanalysed one), else the terminal search of A6 for the last move.
+  `Report.Ply.After` records which, and holds the score in the
+  perspective of the side to move *after* the move (the natural
+  perspective of the next search and of the terminal search); the
+  played-line case is the one place `analysis/analyze.go` negates a
+  score, since the played line is reported from the mover's side.
+  Everything else is stored as the engine reports it and converted to
+  white's perspective only at formatting time (`FormatEval` takes the
+  side whose perspective the score holds).
+- **A8. Cache key.** The JSONL cache key is (`Position.Zobrist` of the
+  searched position, engine id, the `--set-option` pairs sorted and
+  joined, the limit string, effective MultiPV, the `searchmoves` list).
+  Options matter (`UCI_Elo`, `Skill Level`, `Hash` all change results);
+  a `searchmoves` result is a different search from the full one.
+  Appends are serialised through one writer under `--parallel`.
+- **A9. Effective MultiPV** is `max(--multipv, --best-lines + 1)`, so the
+  lines asked for exist; `--multipv` keeps its default of 3.
+- **A10. `info` is aggregate.** `pgnx info` prints one extra line,
+  `engine:`, only when at least one game carries summary tags or `%eval`
+  comments: games analysed, mean White and Black ACPL over those games,
+  total blunders per colour, and the top-1 rates per colour when tags
+  provide them. There are no per-game columns; `info` has none today.
+- **A11. `filter --engine` scope.** `filter` gains `--engine`,
+  `--set-option`, the three limit flags, `--multipv` and `--cache`; one
+  engine, no `--parallel` (the Selector route is sequential), both
+  colours, book depth 0. The engine is started only when an eval
+  criterion is present and `--engine` given; `--engine` without an eval
+  criterion is a usage error.
+- **A12. `analyze` refuses `--split-variants`** (usage error): variations
+  are out of scope for this family, and analysing each split game would
+  multiply engine work silently. It accepts every other `convert` flag,
+  including `--eco-file`/`--eco-split` and the ECO routing.
+- **A13. `-f xml|jsonl` are `analyze`'s own formats.** `analyze` parses
+  `--format` itself: `xml` and `jsonl` select `analysis.WriteXML` /
+  `WriteJSONL` through an `analyze`-owned destination (they need the
+  `Report`, which `output.Writer` cannot take) and `--output` names the
+  file; any other value goes through `outputOptions` unchanged. Under xml
+  or jsonl, `--json`, `--eco-split` and every annotation flag are usage
+  errors. A `--skip-analyzed` pass-through has a replay and is written
+  with its moves and an empty `<analysis>` / empty `plies`; a Broken
+  game has no replay, so no UCI move strings, and under xml or jsonl it
+  is reported and counted failed but not written (`--keep-broken` only
+  affects the PGN formats, whose Source rendering needs no replay).
+- **A20. Names in the Library API sketch** above are superseded by the
+  plan's: `Options.Colors` is `Sides` of type `Side` (`Both`, `White`,
+  `Black`), shared with the criteria of A4 (`either:` is `Both`);
+  `Options.Eval` is `TerminalSearch`; a ply's `PlayedScore`/`Depth` are
+  one `PlayedEval analysis.Evaluation{Score, Depth}`, and `After` is the
+  same type; there is no separate terminal-score field (the last ply's
+  `After` carries it).
+- **A19. Tie order follows `saveEvaluation`.** It inserts a line ahead
+  of another only on a strictly better score, so equal scores keep the
+  engine's MultiPV rank order (`example-output.xml`: `e8g8 -70` before
+  `a7a6 -70`). `uci.Engine.Search` sorts stably by `Compare` with ties
+  in rank order, never by move text; this fixes XML output and the top-1
+  rate (played move equal to `Lines[0]`).
+- **A14. The XML writer is hand-written.** uci-analyser writes
+  `<tag name = "Event" value = "…" />` with spaces around `=`;
+  `encoding/xml` cannot. The writer mirrors `outputTag` and
+  `showEvaluationsForMove` byte for byte in layout, and escapes `&`,
+  `"`, `<` and `>` (the original escapes only `&` and `\"`, a bug that
+  produces ill-formed XML for a `<` in a tag; documented divergence).
+  `searchDepth` is the requested depth, `0` under nodes or movetime;
+  `limit` carries the limit as sent (`depth 20`, `nodes 1000000`,
+  `movetime 2000`). The structural test parses both trees with
+  `encoding/xml`.
+- **A15. The in-order window is a `cmd/pgnx` helper**, not `uci.Pool`'s
+  (`uci` knows engines, not games): `inOrder(items, n, work, emit)`
+  dispatches up to `n` items to workers and calls `emit` in item order,
+  blocking the reader when `n` results are pending, so streaming memory
+  stays O(n) games (ADR 0003).
+- **A16. Engine lifecycle details.** `uci.Start` passes `Config.Env`
+  through to the child and connects stderr to `Config.Stderr` (the CLI
+  gives it the `--log` writer, or discards it). `Close` sends `quit`,
+  waits `Config.QuitTimeout` (default 2 s) and kills. Cancellation of a
+  `Search` sends `stop`, waits for `bestmove`, and returns `ctx.Err()`.
+  A read that hits EOF mid-search returns `uci.ErrEngineExited` with the
+  exit status; the pool marks that engine dead and the run counts the
+  current and remaining games failed (exit 2) without restarting it.
+  Engine start failure or no `uciok` within `Config.StartTimeout`
+  (default 10 s) is a usage error before any game is read (exit 1).
+- **A17. `Annotator` wording.** `"<id name>, depth 20"`,
+  `"<id name>, 1000000 nodes"`, `"<id name>, 2s/move"` (Go duration
+  formatting of `--movetime`).
+- **A18. Book-depth tag parsing.** `readGame` reads the `BookDepth`
+  value with `atoi`, so a non-integer silently becomes 0 and only a
+  value outside 0..99 is logged ("Unrealistic book depth") and ignored.
+  pgnx treats both cases alike: a value that is not an integer in 0..99
+  is logged and the flag value used (a deliberate divergence from the
+  silent `atoi` zero); the tag is looked up by exact name (the original's
+  substring `find` also matches `BookDepthX`, not reproduced). A `FEN` tag whose
+  side to move cannot be read is a replay failure already, so the
+  original's "Skipping the game" path is the Broken path.
