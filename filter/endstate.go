@@ -88,7 +88,7 @@ func matchNMoveRule(g *pgn.Game, r *replay.Result, n int, mark string, startPly,
 			continue
 		}
 		pos := r.Positions[i+1]
-		if pos.HalfmoveClock >= 2*n {
+		if int(pos.HalfmoveClock) >= 2*n {
 			matched = true
 			if mark != "" {
 				g.Moves[i].AddComment(markComment(mark, b))

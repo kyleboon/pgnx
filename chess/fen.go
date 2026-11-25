@@ -32,7 +32,7 @@ func FromFEN(fen string) (*Board, error) {
 				if !ok || file > 7 {
 					return nil, fmt.Errorf("fen: bad char %q", ch)
 				}
-				b.setPiece(Square{file, r}, p)
+				b.setPiece(Square{int8(file), int8(r)}, p)
 				file++
 			}
 		}
@@ -193,10 +193,10 @@ func grantCastling(b *Board, color Color, letter rune, kingside, queenside *bool
 		}
 	default:
 		file = int(letter - 'A')
-		if file == kingSq.File {
+		if file == int(kingSq.File) {
 			return fmt.Errorf("fen: castling rook file %c equals king file", 'a'+file)
 		}
-		isKingside = file > kingSq.File
+		isKingside = file > int(kingSq.File)
 	}
 	if isKingside {
 		if *kingside {
@@ -224,14 +224,14 @@ func outermostRook(b *Board, color Color, kingside bool) (file int, ok bool) {
 	want := Piece{Type: Rook, Color: color}
 	if kingside {
 		for f := 7; f >= 0; f-- {
-			if b.PieceAt(Square{File: f, Rank: rank}) == want {
+			if b.PieceAt(Square{File: int8(f), Rank: int8(rank)}) == want {
 				return f, true
 			}
 		}
 		return 0, false
 	}
 	for f := 0; f < 8; f++ {
-		if b.PieceAt(Square{File: f, Rank: rank}) == want {
+		if b.PieceAt(Square{File: int8(f), Rank: int8(rank)}) == want {
 			return f, true
 		}
 	}
@@ -245,7 +245,7 @@ func (b *Board) FEN() string {
 	for r := 7; r >= 0; r-- {
 		empty := 0
 		for f := 0; f < 8; f++ {
-			p := b.PieceAt(Square{File: f, Rank: r})
+			p := b.PieceAt(Square{File: int8(f), Rank: int8(r)})
 			if p.Type == NoPiece {
 				empty++
 				continue

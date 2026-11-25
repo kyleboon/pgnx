@@ -46,7 +46,10 @@ type Piece struct {
 }
 
 // Square identifies a board square. File 0..7 = a..h, Rank 0..7 = 1..8.
-type Square struct{ File, Rank int }
+// The coordinates are int8 so that a Move is 7 bytes and a replay's
+// per-ply record stays small (pgnx-perf.10); arithmetic that mixes them
+// with an int converts at that point.
+type Square struct{ File, Rank int8 }
 
 func (s Square) Valid() bool { return s.File >= 0 && s.File < 8 && s.Rank >= 0 && s.Rank < 8 }
 
@@ -61,7 +64,7 @@ func ParseSquare(name string) (Square, error) {
 	if len(name) != 2 || name[0] < 'a' || name[0] > 'h' || name[1] < '1' || name[1] > '8' {
 		return Square{}, fmt.Errorf("invalid square %q", name)
 	}
-	return Square{File: int(name[0] - 'a'), Rank: int(name[1] - '1')}, nil
+	return Square{File: int8(name[0] - 'a'), Rank: int8(name[1] - '1')}, nil
 }
 
 // MustSquare is like ParseSquare but panics if name is invalid. It is

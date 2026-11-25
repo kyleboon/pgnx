@@ -225,7 +225,7 @@ func countPieces(b *chess.Board) pieceCounts {
 	var n pieceCounts
 	for f := 0; f < 8; f++ {
 		for r := 0; r < 8; r++ {
-			p := b.PieceAt(chess.Square{File: f, Rank: r})
+			p := b.PieceAt(chess.Square{File: int8(f), Rank: int8(r)})
 			if p.Type != chess.NoPiece {
 				n[sideIndex(p.Color)][p.Type]++
 			}

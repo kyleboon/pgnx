@@ -65,7 +65,7 @@ func (b *Board) Zobrist() uint64 {
 	}
 
 	if b.HasEP && epCapturable(b) {
-		h ^= polyglotRandom[polyglotEPOffset+b.EPSquare.File]
+		h ^= polyglotRandom[polyglotEPOffset+int(b.EPSquare.File)]
 	}
 
 	if b.SideToMove == White {
@@ -91,6 +91,6 @@ func epCapturable(b *Board) bool {
 		capturingRank = 3 // fourth rank
 	}
 
-	beside := (fileMask(ep.File)&^fileA)>>1 | (fileMask(ep.File)&^fileH)<<1
+	beside := (fileMask(int(ep.File))&^fileA)>>1 | (fileMask(int(ep.File))&^fileH)<<1
 	return rankMask(capturingRank)&beside&b.pieces(Pawn, b.SideToMove) != 0
 }

@@ -39,7 +39,7 @@ func FromBoard(b *chess.Board) *Board {
 	}
 	for f := 0; f < 8; f++ {
 		for r := 0; r < 8; r++ {
-			sq := chess.Square{File: f, Rank: r}
+			sq := chess.Square{File: int8(f), Rank: int8(r)}
 			mb.setPiece(sq, b.PieceAt(sq))
 		}
 	}
@@ -74,10 +74,10 @@ func (b *Board) Copy() *Board {
 }
 
 var (
-	knightDeltas = [][2]int{{1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}}
-	kingDeltas   = [][2]int{{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}}
-	rookDirs     = [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
-	bishopDirs   = [][2]int{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
+	knightDeltas = [][2]int8{{1, 2}, {2, 1}, {2, -1}, {1, -2}, {-1, -2}, {-2, -1}, {-2, 1}, {-1, 2}}
+	kingDeltas   = [][2]int8{{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}}
+	rookDirs     = [][2]int8{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
+	bishopDirs   = [][2]int8{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
 )
 
 // IsAttacked reports whether sq is attacked by any piece of color by,
@@ -95,11 +95,11 @@ func (b *Board) IsAttacked(sq chess.Square, by chess.Color) bool {
 		}
 	}
 	// Pawns: a white pawn on rank r attacks r+1, so look one rank *toward* the attacker.
-	pr := -1
+	pr := int8(-1)
 	if by == chess.White {
 		pr = 1
 	}
-	for _, df := range []int{-1, 1} {
+	for _, df := range []int8{-1, 1} {
 		if b.pieceIs(chess.Square{File: sq.File + df, Rank: sq.Rank - pr}, chess.Pawn, by) {
 			return true
 		}
@@ -110,7 +110,7 @@ func (b *Board) IsAttacked(sq chess.Square, by chess.Color) bool {
 	return false
 }
 
-func (b *Board) rayHits(sq chess.Square, dirs [][2]int, by chess.Color, slider chess.PieceType) bool {
+func (b *Board) rayHits(sq chess.Square, dirs [][2]int8, by chess.Color, slider chess.PieceType) bool {
 	for _, d := range dirs {
 		cur := chess.Square{File: sq.File + d[0], Rank: sq.Rank + d[1]}
 		for cur.Valid() {
@@ -222,7 +222,7 @@ func (b *Board) keepLegal(moves []chess.Move, start int) []chess.Move {
 // that move by fixed deltas (knight, king): one from each delta's origin
 // square that holds such a piece, provided to is not occupied by a piece
 // of the same color.
-func (b *Board) findDeltaMoves(to chess.Square, pt chess.PieceType, color chess.Color, deltas [][2]int, moves []chess.Move) []chess.Move {
+func (b *Board) findDeltaMoves(to chess.Square, pt chess.PieceType, color chess.Color, deltas [][2]int8, moves []chess.Move) []chess.Move {
 	if target := b.PieceAt(to); target.Type != chess.NoPiece && target.Color == color {
 		return moves
 	}
@@ -239,7 +239,7 @@ func (b *Board) findDeltaMoves(to chess.Square, pt chess.PieceType, color chess.
 // type pt: along each direction the first piece met, if it is such a
 // piece, has a clear ray to to. Nothing is found when to holds a piece of
 // the same color.
-func (b *Board) findSliderMoves(to chess.Square, pt chess.PieceType, color chess.Color, dirs [][2]int, moves []chess.Move) []chess.Move {
+func (b *Board) findSliderMoves(to chess.Square, pt chess.PieceType, color chess.Color, dirs [][2]int8, moves []chess.Move) []chess.Move {
 	if target := b.PieceAt(to); target.Type != chess.NoPiece && target.Color == color {
 		return moves
 	}
@@ -287,7 +287,7 @@ func (b *Board) findPawnMoves(to chess.Square, color chess.Color, moves []chess.
 			return moves
 		}
 		// En passant: the capturing pawns sit diagonally behind to.
-		for _, df := range [2]int{-1, 1} {
+		for _, df := range [2]int8{-1, 1} {
 			from := chess.Square{File: to.File + df, Rank: to.Rank - dir}
 			if b.pieceIs(from, chess.Pawn, color) {
 				moves = append(moves, chess.Move{From: from, To: to})
@@ -298,7 +298,7 @@ func (b *Board) findPawnMoves(to chess.Square, color chess.Color, moves []chess.
 	if target.Color == color {
 		return moves
 	}
-	for _, df := range [2]int{-1, 1} {
+	for _, df := range [2]int8{-1, 1} {
 		from := chess.Square{File: to.File + df, Rank: to.Rank - dir}
 		if b.pieceIs(from, chess.Pawn, color) {
 			moves = addPawnMove(from, to, lastRank, moves)
@@ -340,7 +340,7 @@ func (b *Board) appendPseudoLegalMoves(moves []chess.Move) []chess.Move {
 	color := b.SideToMove
 	for file := 0; file < 8; file++ {
 		for rank := 0; rank < 8; rank++ {
-			sq := chess.Square{File: file, Rank: rank}
+			sq := chess.Square{File: int8(file), Rank: int8(rank)}
 			p := b.PieceAt(sq)
 			if p.Type == chess.NoPiece || p.Color != color {
 				continue
@@ -368,7 +368,7 @@ func (b *Board) appendPseudoLegalMoves(moves []chess.Move) []chess.Move {
 // genDeltaMoves appends moves for a piece that moves by fixed deltas
 // (knight, king): the target must be on-board and not occupied by a piece of
 // the same color.
-func (b *Board) genDeltaMoves(from chess.Square, color chess.Color, deltas [][2]int, moves []chess.Move) []chess.Move {
+func (b *Board) genDeltaMoves(from chess.Square, color chess.Color, deltas [][2]int8, moves []chess.Move) []chess.Move {
 	for _, d := range deltas {
 		to := chess.Square{File: from.File + d[0], Rank: from.Rank + d[1]}
 		if !to.Valid() {
@@ -386,7 +386,7 @@ func (b *Board) genDeltaMoves(from chess.Square, color chess.Color, deltas [][2]
 // genSliderMoves appends moves for a sliding piece (rook/bishop/queen):
 // walk each direction until the edge of the board, a friendly piece
 // (excluded), or an enemy piece (included, ray stops there).
-func (b *Board) genSliderMoves(from chess.Square, color chess.Color, dirs [][2]int, moves []chess.Move) []chess.Move {
+func (b *Board) genSliderMoves(from chess.Square, color chess.Color, dirs [][2]int8, moves []chess.Move) []chess.Move {
 	for _, d := range dirs {
 		to := chess.Square{File: from.File + d[0], Rank: from.Rank + d[1]}
 		for to.Valid() {
@@ -426,7 +426,7 @@ func (b *Board) genPawnMoves(sq chess.Square, color chess.Color, moves []chess.M
 	}
 
 	// Diagonal captures (including en passant).
-	for _, df := range [2]int{-1, 1} {
+	for _, df := range [2]int8{-1, 1} {
 		to := chess.Square{File: sq.File + df, Rank: sq.Rank + dir}
 		if !to.Valid() {
 			continue
@@ -450,7 +450,7 @@ func (b *Board) genPawnMoves(sq chess.Square, color chess.Color, moves []chess.M
 // just moved" with that last rule, which matters once a null move passes
 // the turn without clearing the square ("1. e4 --" leaves e3 set with
 // chess.White to move): chess.White's d2/f2 pawns must not capture onto it.
-func pawnGeometry(color chess.Color) (dir, startRank, lastRank, epRank int) {
+func pawnGeometry(color chess.Color) (dir, startRank, lastRank, epRank int8) {
 	if color == chess.Black {
 		return -1, 6, 0, 2
 	}
@@ -459,7 +459,7 @@ func pawnGeometry(color chess.Color) (dir, startRank, lastRank, epRank int) {
 
 // addPawnMove appends the pawn move from->to (or, if the destination is on
 // the last rank, its four promotion expansions).
-func addPawnMove(from, to chess.Square, lastRank int, moves []chess.Move) []chess.Move {
+func addPawnMove(from, to chess.Square, lastRank int8, moves []chess.Move) []chess.Move {
 	if to.Rank == lastRank {
 		for _, pt := range promotionPieces {
 			moves = append(moves, chess.Move{From: from, To: to, Promotion: pt})
@@ -534,12 +534,12 @@ func (b *Board) castleMove(color chess.Color, rookFile int, side chess.CastleSid
 	if color == chess.Black {
 		backRank = 7
 	}
-	rookSq := chess.Square{File: rookFile, Rank: backRank}
-	kingTo := chess.Square{File: kingToFile, Rank: backRank}
+	rookSq := chess.Square{File: int8(rookFile), Rank: int8(backRank)}
+	kingTo := chess.Square{File: int8(kingToFile), Rank: int8(backRank)}
 
 	// All squares in the king's path and the rook's path must be empty,
 	// except for the king's and rook's own starting squares.
-	if !b.pathClear(kingSq.File, kingToFile, backRank, kingSq, rookSq) ||
+	if !b.pathClear(int(kingSq.File), kingToFile, backRank, kingSq, rookSq) ||
 		!b.pathClear(rookFile, rookToFile, backRank, kingSq, rookSq) {
 		return chess.Move{}, false
 	}
@@ -547,9 +547,9 @@ func (b *Board) castleMove(color chess.Color, rookFile int, side chess.CastleSid
 	// The king may not be in check, nor cross (inclusive of its
 	// destination) any square attacked by the opponent.
 	opponent := color.Opponent()
-	lo, hi := fileRange(kingSq.File, kingToFile)
+	lo, hi := fileRange(int(kingSq.File), kingToFile)
 	for f := lo; f <= hi; f++ {
-		if b.IsAttacked(chess.Square{File: f, Rank: backRank}, opponent) {
+		if b.IsAttacked(chess.Square{File: int8(f), Rank: int8(backRank)}, opponent) {
 			return chess.Move{}, false
 		}
 	}
@@ -562,7 +562,7 @@ func (b *Board) castleMove(color chess.Color, rookFile int, side chess.CastleSid
 func (b *Board) pathClear(fromFile, toFile, rank int, kingSq, rookSq chess.Square) bool {
 	lo, hi := fileRange(fromFile, toFile)
 	for f := lo; f <= hi; f++ {
-		s := chess.Square{File: f, Rank: rank}
+		s := chess.Square{File: int8(f), Rank: int8(rank)}
 		if s == kingSq || s == rookSq {
 			continue
 		}
@@ -620,18 +620,18 @@ func (b *Board) Apply(m chess.Move) {
 		// and the king/rook destination files, then clear both the king
 		// and rook squares before placing either piece (their start/end
 		// squares can coincide in Chess960).
-		var rookFromFile, kingToFile, rookToFile int
+		var rookFromFile, kingToFile, rookToFile int8
 		if color == chess.White {
 			if m.Castle == chess.Kingside {
-				rookFromFile = b.Castling.WhiteKRookFile
+				rookFromFile = int8(b.Castling.WhiteKRookFile)
 			} else {
-				rookFromFile = b.Castling.WhiteQRookFile
+				rookFromFile = int8(b.Castling.WhiteQRookFile)
 			}
 		} else {
 			if m.Castle == chess.Kingside {
-				rookFromFile = b.Castling.BlackKRookFile
+				rookFromFile = int8(b.Castling.BlackKRookFile)
 			} else {
-				rookFromFile = b.Castling.BlackQRookFile
+				rookFromFile = int8(b.Castling.BlackQRookFile)
 			}
 		}
 		if m.Castle == chess.Kingside {
@@ -682,7 +682,7 @@ func (b *Board) Apply(m chess.Move) {
 	}
 
 	// Step 6: en passant state is only set for a two-square pawn push.
-	if mover.Type == chess.Pawn && abs(m.To.Rank-m.From.Rank) == 2 {
+	if mover.Type == chess.Pawn && abs(int(m.To.Rank-m.From.Rank)) == 2 {
 		b.HasEP = true
 		b.EPSquare = chess.Square{File: m.From.File, Rank: (m.From.Rank + m.To.Rank) / 2}
 	} else {
@@ -705,7 +705,7 @@ func (b *Board) Apply(m chess.Move) {
 // clearRookRight clears owner's castling right whose rook-start square is
 // sq, if that right is currently set and sq is on owner's back rank.
 func clearRookRight(b *Board, owner chess.Color, sq chess.Square) {
-	backRank := 0
+	var backRank int8
 	if owner == chess.Black {
 		backRank = 7
 	}
@@ -713,17 +713,17 @@ func clearRookRight(b *Board, owner chess.Color, sq chess.Square) {
 		return
 	}
 	if owner == chess.White {
-		if b.Castling.WhiteKingside && sq.File == b.Castling.WhiteKRookFile {
+		if b.Castling.WhiteKingside && int(sq.File) == b.Castling.WhiteKRookFile {
 			b.Castling.WhiteKingside = false
 		}
-		if b.Castling.WhiteQueenside && sq.File == b.Castling.WhiteQRookFile {
+		if b.Castling.WhiteQueenside && int(sq.File) == b.Castling.WhiteQRookFile {
 			b.Castling.WhiteQueenside = false
 		}
 	} else {
-		if b.Castling.BlackKingside && sq.File == b.Castling.BlackKRookFile {
+		if b.Castling.BlackKingside && int(sq.File) == b.Castling.BlackKRookFile {
 			b.Castling.BlackKingside = false
 		}
-		if b.Castling.BlackQueenside && sq.File == b.Castling.BlackQRookFile {
+		if b.Castling.BlackQueenside && int(sq.File) == b.Castling.BlackQRookFile {
 			b.Castling.BlackQueenside = false
 		}
 	}
@@ -763,7 +763,7 @@ func (b *Board) InsufficientMaterial() bool {
 			}
 			counts[p.Color][p.Type]++
 			if p.Type == chess.Bishop {
-				bishops = append(bishops, chess.Square{File: f, Rank: r})
+				bishops = append(bishops, chess.Square{File: int8(f), Rank: int8(r)})
 			}
 		}
 	}
@@ -783,7 +783,7 @@ func (b *Board) InsufficientMaterial() bool {
 	}
 	if w[chess.Bishop] == 1 && bl[chess.Bishop] == 1 {
 		// Opposite-colour bishops: odd Manhattan parity between them.
-		d := abs(bishops[0].File-bishops[1].File) + abs(bishops[0].Rank-bishops[1].Rank)
+		d := abs(int(bishops[0].File-bishops[1].File)) + abs(int(bishops[0].Rank-bishops[1].Rank))
 		if d%2 == 1 {
 			return false
 		}

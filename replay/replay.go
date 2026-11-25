@@ -82,8 +82,12 @@ type Position struct {
 	// HalfmoveClock, FullmoveNumber, and SideToMove are the FEN's clock
 	// fields and side to move, exposed so that callers (the filter
 	// package's fifty-move and length predicates) need not re-parse FEN.
-	HalfmoveClock  int
-	FullmoveNumber int
+	// The clocks are int32, narrower than chess.Board's int, to keep a
+	// Position at 32 bytes (pgnx-perf.10); a FEN tag whose clock exceeds
+	// the int32 range is not clamped and wraps here while the board keeps
+	// the parsed value.
+	HalfmoveClock  int32
+	FullmoveNumber int32
 	SideToMove     chess.Color
 }
 
@@ -152,7 +156,7 @@ func startingBoard(g *pgn.Game) (*chess.Board, error) {
 // "... b - - 0 40" is ply 80. The number of plies completed on reaching p
 // (apply.c half_moves_played) is PlyNumber()-1.
 func (p Position) PlyNumber() int {
-	n := 2*(p.FullmoveNumber-1) + 1
+	n := 2*(int(p.FullmoveNumber)-1) + 1
 	if p.SideToMove == chess.Black {
 		n++
 	}
@@ -415,8 +419,8 @@ func positionOf(b *chess.Board) Position {
 	return Position{
 		Zobrist:        b.Zobrist(),
 		Placement:      b.PlacementKey(),
-		HalfmoveClock:  b.HalfmoveClock,
-		FullmoveNumber: b.FullmoveNumber,
+		HalfmoveClock:  int32(b.HalfmoveClock),
+		FullmoveNumber: int32(b.FullmoveNumber),
 		SideToMove:     b.SideToMove,
 	}
 }

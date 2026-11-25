@@ -6,6 +6,9 @@ import "sync"
 // each side, the file the castling rook started on. In standard chess the
 // kingside rook starts on file 7 (h-file) and the queenside rook on file 0
 // (a-file); Chess960 games may record other starting files.
+// The files are int, not Square's int8: there is one CastlingRights per
+// board rather than one per ply, so nothing is gained by narrowing them,
+// and a comparison with a Square's File converts at that point.
 type CastlingRights struct {
 	WhiteKingside, WhiteQueenside bool
 	BlackKingside, BlackQueenside bool

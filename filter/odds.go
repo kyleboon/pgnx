@@ -34,7 +34,7 @@ func matchOdds(g *pgn.Game) bool {
 	var counts [3][7]int
 	for file := 0; file < 8; file++ {
 		for rank := 0; rank < 8; rank++ {
-			p := b.PieceAt(chess.Square{File: file, Rank: rank})
+			p := b.PieceAt(chess.Square{File: int8(file), Rank: int8(rank)})
 			if p.Type != chess.NoPiece {
 				counts[p.Color][p.Type]++
 			}

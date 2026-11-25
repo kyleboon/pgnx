@@ -120,7 +120,7 @@ func (b *Board) findPawnMoves(to Square, color Color, moves []Move) []Move {
 			return moves
 		}
 		// En passant: the capturing pawns sit diagonally behind to.
-		for _, df := range [2]int{-1, 1} {
+		for _, df := range [2]int8{-1, 1} {
 			from := Square{File: to.File + df, Rank: to.Rank - dir}
 			if b.pieceIs(from, Pawn, color) {
 				moves = append(moves, Move{From: from, To: to})
@@ -131,7 +131,7 @@ func (b *Board) findPawnMoves(to Square, color Color, moves []Move) []Move {
 	if target.Color == color {
 		return moves
 	}
-	for _, df := range [2]int{-1, 1} {
+	for _, df := range [2]int8{-1, 1} {
 		from := Square{File: to.File + df, Rank: to.Rank - dir}
 		if b.pieceIs(from, Pawn, color) {
 			moves = addPawnMove(from, to, lastRank, moves)
@@ -285,7 +285,7 @@ func appendPawnTargets(moves []Move, targets uint64, delta int, lastRank uint64)
 // just moved" with that last rule, which matters once a null move passes
 // the turn without clearing the square ("1. e4 --" leaves e3 set with
 // White to move): White's d2/f2 pawns must not capture onto it.
-func pawnGeometry(color Color) (dir, startRank, lastRank, epRank int) {
+func pawnGeometry(color Color) (dir, startRank, lastRank, epRank int8) {
 	if color == Black {
 		return -1, 6, 0, 2
 	}
@@ -294,7 +294,7 @@ func pawnGeometry(color Color) (dir, startRank, lastRank, epRank int) {
 
 // addPawnMove appends the pawn move from->to (or, if the destination is on
 // the last rank, its four promotion expansions).
-func addPawnMove(from, to Square, lastRank int, moves []Move) []Move {
+func addPawnMove(from, to Square, lastRank int8, moves []Move) []Move {
 	if to.Rank == lastRank {
 		for _, pt := range promotionPieces {
 			moves = append(moves, Move{From: from, To: to, Promotion: pt})
@@ -369,12 +369,12 @@ func (b *Board) castleMove(color Color, rookFile int, side CastleSide, kingToFil
 	if color == Black {
 		backRank = 7
 	}
-	rookSq := Square{File: rookFile, Rank: backRank}
-	kingTo := Square{File: kingToFile, Rank: backRank}
+	rookSq := Square{File: int8(rookFile), Rank: int8(backRank)}
+	kingTo := Square{File: int8(kingToFile), Rank: int8(backRank)}
 
 	// All squares in the king's path and the rook's path must be empty,
 	// except for the king's and rook's own starting squares.
-	path := filesBetween(kingSq.File, kingToFile) | filesBetween(rookFile, rookToFile)
+	path := filesBetween(int(kingSq.File), kingToFile) | filesBetween(rookFile, rookToFile)
 	path &= rankMask(backRank)
 	path &^= bit(sqIndex(kingSq)) | bit(sqIndex(rookSq))
 	if b.occupied()&path != 0 {
@@ -384,7 +384,7 @@ func (b *Board) castleMove(color Color, rookFile int, side CastleSide, kingToFil
 	// The king may not be in check, nor cross (inclusive of its
 	// destination) any square attacked by the opponent.
 	opponent := color.Opponent()
-	lo, hi := fileRange(kingSq.File, kingToFile)
+	lo, hi := fileRange(int(kingSq.File), kingToFile)
 	for f := lo; f <= hi; f++ {
 		if b.attacked(backRank<<3|f, opponent) {
 			return Move{}, false

@@ -152,7 +152,7 @@ func allSquares() []chess.Square {
 	sqs := make([]chess.Square, 0, 64)
 	for rank := 0; rank < 8; rank++ {
 		for file := 0; file < 8; file++ {
-			sqs = append(sqs, chess.Square{File: file, Rank: rank})
+			sqs = append(sqs, chess.Square{File: int8(file), Rank: int8(rank)})
 		}
 	}
 	return sqs
@@ -185,7 +185,7 @@ func oraclePlacementKey(ob *mailbox.Board) uint64 {
 		if p.Color == chess.White {
 			kind++
 		}
-		h ^= chess.PolyglotRandom[64*kind+8*sq.Rank+sq.File]
+		h ^= chess.PolyglotRandom[64*kind+8*int(sq.Rank)+int(sq.File)]
 	}
 	return h
 }

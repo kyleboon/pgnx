@@ -166,10 +166,10 @@ func decodeSAN(text string, b *chess.Board, rp *replayer) (chess.Move, error) {
 			// move leaves exactly one candidate.
 			continue
 		}
-		if fromFile != -1 && m.From.File != fromFile {
+		if fromFile != -1 && int(m.From.File) != fromFile {
 			continue
 		}
-		if fromRank != -1 && m.From.Rank != fromRank {
+		if fromRank != -1 && int(m.From.Rank) != fromRank {
 			continue
 		}
 		if matches++; matches > 1 {
@@ -292,7 +292,7 @@ func parseCore(s string) (pt chess.PieceType, fromFile, fromRank int, dest chess
 			// type must not be forced to pawn (decode.c locates the piece
 			// from the from-square rather than requiring a letter).
 			anyPiece = !hadLeadingLetter
-			return pt, from.File, from.Rank, dest, promo, anyPiece, true
+			return pt, int(from.File), int(from.Rank), dest, promo, anyPiece, true
 		}
 	}
 

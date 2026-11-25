@@ -12,7 +12,7 @@ func shannonEvaluation(b *chess.Board) float64 {
 	material := 0
 	for file := 0; file < 8; file++ {
 		for rank := 0; rank < 8; rank++ {
-			p := b.PieceAt(chess.Square{File: file, Rank: rank})
+			p := b.PieceAt(chess.Square{File: int8(file), Rank: int8(rank)})
 			value := 0
 			switch p.Type {
 			case chess.Pawn:

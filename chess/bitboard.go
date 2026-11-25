@@ -9,10 +9,10 @@ import "math/bits"
 // index at the method boundary.
 
 // sqIndex is the bit index of sq.
-func sqIndex(sq Square) int { return sq.Rank<<3 | sq.File }
+func sqIndex(sq Square) int { return int(sq.Rank)<<3 | int(sq.File) }
 
 // sqOf is the Square of bit index i.
-func sqOf(i int) Square { return Square{File: i & 7, Rank: i >> 3} }
+func sqOf(i int) Square { return Square{File: int8(i & 7), Rank: int8(i >> 3)} }
 
 // bit is the mask holding only bit i.
 func bit(i int) uint64 { return 1 << uint(i) }

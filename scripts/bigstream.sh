@@ -27,6 +27,7 @@
 #   2026-11-19: C 15.7 s / 14.8 MB/s / 2.9 MB RSS; pgnx  9.7 s / 24.0 MB/s / 14.0 MB RSS (perf.6, byte-buffer lexer)
 #   2026-11-23: C 15.7 s / 14.8 MB/s / 2.9 MB RSS; pgnx  7.8 s / 29.9 MB/s / 14.1 MB RSS (perf.5, pooled replayer, per-line SAN text)
 #   2026-11-25: C 15.8 s / 14.7 MB/s / 2.9 MB RSS; pgnx  6.9 s / 33.8 MB/s / 14.3 MB RSS (perf.7, tag lines appended to a scratch buffer, fixed tag ranks)
+#   2026-11-25: C 15.7 s / 14.8 MB/s / 2.9 MB RSS; pgnx  6.9 s / 33.8 MB/s / 14.0 MB RSS (perf.10, int8 squares, int32 position clocks)
 set -euo pipefail
 
 C_BIN="${C_BIN:-$HOME/code/pgn-extract/build/bin/pgn-extract}"

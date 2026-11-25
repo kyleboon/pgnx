@@ -281,7 +281,7 @@ func matchRank(b *chess.Board, node *patternNode, idx int, ranks *[8]string) (st
 func rankText(b *chess.Board, rank int) string {
 	var buf [8]byte
 	for f := 0; f < 8; f++ {
-		p := b.PieceAt(chess.Square{File: f, Rank: rank})
+		p := b.PieceAt(chess.Square{File: int8(f), Rank: int8(rank)})
 		buf[f] = pieceLetter(p)
 	}
 	return string(buf[:])

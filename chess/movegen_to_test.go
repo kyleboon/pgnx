@@ -68,7 +68,7 @@ func TestAppendLegalMovesToAgreesWithLegalMoves(t *testing.T) {
 		for _, pt := range allPieceTypes() {
 			for file := 0; file < 8; file++ {
 				for rank := 0; rank < 8; rank++ {
-					to := Square{File: file, Rank: rank}
+					to := Square{File: int8(file), Rank: int8(rank)}
 					var want []Move
 					for _, m := range legal {
 						if m.Castle == NoCastle && m.To == to && b.PieceAt(m.From).Type == pt {

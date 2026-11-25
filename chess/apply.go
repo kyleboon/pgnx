@@ -38,18 +38,18 @@ func (b *Board) Apply(m Move) {
 		// and the king/rook destination files, then clear both the king
 		// and rook squares before placing either piece (their start/end
 		// squares can coincide in Chess960).
-		var rookFromFile, kingToFile, rookToFile int
+		var rookFromFile, kingToFile, rookToFile int8
 		if color == White {
 			if m.Castle == Kingside {
-				rookFromFile = b.Castling.WhiteKRookFile
+				rookFromFile = int8(b.Castling.WhiteKRookFile)
 			} else {
-				rookFromFile = b.Castling.WhiteQRookFile
+				rookFromFile = int8(b.Castling.WhiteQRookFile)
 			}
 		} else {
 			if m.Castle == Kingside {
-				rookFromFile = b.Castling.BlackKRookFile
+				rookFromFile = int8(b.Castling.BlackKRookFile)
 			} else {
-				rookFromFile = b.Castling.BlackQRookFile
+				rookFromFile = int8(b.Castling.BlackQRookFile)
 			}
 		}
 		if m.Castle == Kingside {
@@ -100,7 +100,7 @@ func (b *Board) Apply(m Move) {
 	}
 
 	// Step 6: en passant state is only set for a two-square pawn push.
-	if mover.Type == Pawn && abs(m.To.Rank-m.From.Rank) == 2 {
+	if mover.Type == Pawn && abs(int(m.To.Rank-m.From.Rank)) == 2 {
 		b.HasEP = true
 		b.EPSquare = Square{File: m.From.File, Rank: (m.From.Rank + m.To.Rank) / 2}
 	} else {
@@ -123,7 +123,7 @@ func (b *Board) Apply(m Move) {
 // clearRookRight clears owner's castling right whose rook-start square is
 // sq, if that right is currently set and sq is on owner's back rank.
 func clearRookRight(b *Board, owner Color, sq Square) {
-	backRank := 0
+	var backRank int8
 	if owner == Black {
 		backRank = 7
 	}
@@ -131,17 +131,17 @@ func clearRookRight(b *Board, owner Color, sq Square) {
 		return
 	}
 	if owner == White {
-		if b.Castling.WhiteKingside && sq.File == b.Castling.WhiteKRookFile {
+		if b.Castling.WhiteKingside && int(sq.File) == b.Castling.WhiteKRookFile {
 			b.Castling.WhiteKingside = false
 		}
-		if b.Castling.WhiteQueenside && sq.File == b.Castling.WhiteQRookFile {
+		if b.Castling.WhiteQueenside && int(sq.File) == b.Castling.WhiteQRookFile {
 			b.Castling.WhiteQueenside = false
 		}
 	} else {
-		if b.Castling.BlackKingside && sq.File == b.Castling.BlackKRookFile {
+		if b.Castling.BlackKingside && int(sq.File) == b.Castling.BlackKRookFile {
 			b.Castling.BlackKingside = false
 		}
-		if b.Castling.BlackQueenside && sq.File == b.Castling.BlackQRookFile {
+		if b.Castling.BlackQueenside && int(sq.File) == b.Castling.BlackQRookFile {
 			b.Castling.BlackQueenside = false
 		}
 	}

@@ -31,7 +31,8 @@ exported method keep their definitions, and `Square` converts to a
 0..63 index at the method boundary. The chess package is the one piece
 of pgnx that is independently usable and nothing outside it should
 notice the change; the multiply-add per call is the price of that, and
-`Move` can shrink later if a profile ever points at it.
+`Move` can shrink later if a profile ever points at it (it did: pgnx-perf.10,
+2026-11-25, made `Square` two `int8`, so a `Move` is 7 bytes from 40).
 
 ## Considered options
 

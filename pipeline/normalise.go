@@ -101,7 +101,7 @@ func chess960Setup(b *chess.Board) bool {
 		return false
 	}
 	offStandard := false
-	for f := 0; f < 8; f++ {
+	for f := int8(0); f < 8; f++ {
 		if b.PieceAt(chess.Square{File: f, Rank: 1}) != (chess.Piece{Type: chess.Pawn, Color: chess.White}) ||
 			b.PieceAt(chess.Square{File: f, Rank: 6}) != (chess.Piece{Type: chess.Pawn, Color: chess.Black}) {
 			return false

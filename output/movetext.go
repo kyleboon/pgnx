@@ -426,7 +426,7 @@ func checkSuffix(mi replay.MoveInfo, noChecks bool) string {
 // tool's print_game takes them from (see movetext).
 func mainLineStart(r *replay.Result) (baseMoveNumber int, startWhite bool) {
 	if r != nil && len(r.Positions) > 0 {
-		return r.Positions[0].FullmoveNumber, r.Positions[0].SideToMove == chess.White
+		return int(r.Positions[0].FullmoveNumber), r.Positions[0].SideToMove == chess.White
 	}
 	return 1, true
 }
