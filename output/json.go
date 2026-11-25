@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kyleboon/pgnx/chess"
 	"github.com/kyleboon/pgnx/pgn"
 	"github.com/kyleboon/pgnx/replay"
 )
@@ -86,10 +85,10 @@ func jsonMoves(b *strings.Builder, g *pgn.Game, r *replay.Result, opts Options) 
 		infos = r.Moves
 	}
 	// The evaluation and the FEN fields need the board after each move;
-	// walk it alongside the typed moves.
-	var board *chess.Board
-	if (opts.Evaluation || opts.FENComments) && r != nil {
-		board = r.StartBoard()
+	// a walk advances it alongside the typed moves.
+	var walk replay.BoardWalk
+	if opts.Evaluation || opts.FENComments {
+		walk = r.WalkBoards()
 	}
 	noNAGs := opts.NoNAGs || isUCI(opts.Format)
 
@@ -125,8 +124,7 @@ func jsonMoves(b *strings.Builder, g *pgn.Game, r *replay.Result, opts Options) 
 				b.WriteString("] ")
 			}
 		}
-		if board != nil && info != nil {
-			board.Apply(info.Move)
+		if board := walk.Next(); board != nil {
 			if opts.Evaluation {
 				fmt.Fprintf(b, `, "evaluation" : "%.2f"`, shannonEvaluation(board))
 			}

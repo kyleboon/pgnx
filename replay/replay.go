@@ -24,8 +24,8 @@ type Options struct {
 // variation) against a starting position.
 //
 // Applying Moves[i].Move to the board of Positions[i] yields Positions[i+1],
-// so a caller that needs a board at every ply walks the typed moves from
-// StartBoard; Result itself keeps only the first and last boards.
+// which WalkBoards does for a caller that needs a board at every ply;
+// Result itself keeps only the first and last boards.
 type Result struct {
 	Moves     []MoveInfo // parallel to the source []*pgn.Move
 	Positions []Position // len = len(Moves)+1; [0] is the starting position
@@ -67,8 +67,8 @@ func (r *Result) Variations(i int) []*Result {
 // Position is a single position reached during replay: the typed facts
 // a per-ply consumer reads (hashes, clocks, side to move). It carries no
 // FEN text; a consumer that needs the FEN of a position gets a board from
-// Result.BoardAt, and one that needs every ply's FEN walks the typed
-// Moves from StartBoard, as pgn-extract builds FEN components only when
+// Result.BoardAt, and one that needs every ply's FEN walks the boards
+// with Result.WalkBoards, as pgn-extract builds FEN components only when
 // an output asks for them (apply.c).
 type Position struct {
 	Zobrist uint64
@@ -179,12 +179,16 @@ type replayer struct {
 	// piece type and destination in target.
 	holds  bufferContents
 	target moveTarget
-
-	// full counts calls of the full legal-move generator and targeted
-	// calls of the candidate generator, the costs
-	// TestReplayGeneratesLegalMovesOncePerPosition bounds per ply.
-	full, targeted int
 }
+
+// testHookGenerate, when set, observes each generation into a replayer's
+// buffer: full for every legal move of a position, else the candidates
+// of one target. It is nil outside the test that bounds the generations
+// a ply costs (TestReplayGeneratesLegalMovesOncePerPosition), so the
+// hot path pays one nil check and keeps no counters. It is unguarded:
+// the test sets it while no other replay runs, which holds as long as
+// no test of this package is parallel.
+var testHookGenerate func(full bool)
 
 // bufferContents says what a replayer's buffer holds for the position
 // the next ply is played from.
@@ -207,11 +211,9 @@ func newReplayer() *replayer {
 }
 
 // reset readies a replayer taken from the pool for a new game: its
-// buffer holds another game's moves and its counters another game's
-// generations. The buffer's capacity is kept.
+// buffer holds another game's moves. The buffer's capacity is kept.
 func (rp *replayer) reset() {
 	rp.holds = holdsStale
-	rp.full, rp.targeted = 0, 0
 }
 
 // moveBufferHint is the initial capacity of a replayer's move buffer:
@@ -224,7 +226,9 @@ const moveBufferHint = 128
 func (rp *replayer) legalMoves(b *chess.Board) []chess.Move {
 	if rp.holds != holdsLegal {
 		rp.buf = b.AppendLegalMoves(rp.buf[:0])
-		rp.full++
+		if testHookGenerate != nil {
+			testHookGenerate(true)
+		}
 		rp.holds = holdsLegal
 	}
 	return rp.buf
@@ -242,7 +246,9 @@ func (rp *replayer) candidates(b *chess.Board, pt chess.PieceType, to chess.Squa
 	t := moveTarget{piece: pt, to: to}
 	if rp.holds != holdsTargeted || rp.target != t {
 		rp.buf = b.AppendLegalMovesTo(pt, to, rp.buf[:0])
-		rp.targeted++
+		if testHookGenerate != nil {
+			testHookGenerate(false)
+		}
 		rp.holds = holdsTargeted
 		rp.target = t
 	}
@@ -429,8 +435,7 @@ func (r *Result) PlyCount() int {
 }
 
 // StartBoard returns a copy of the board of Positions[0], the caller's to
-// mutate: applying the typed Moves to it in order walks the line's
-// positions. It is nil for an empty Result.
+// mutate. It is nil for an empty Result.
 func (r *Result) StartBoard() *chess.Board {
 	if r == nil || r.start == nil {
 		return nil
@@ -442,7 +447,7 @@ func (r *Result) StartBoard() *chess.Board {
 // mutate: the final board when i is the last position, else the start
 // board with the first i typed Moves applied. It is nil when i is out of
 // range or the Result is empty. A caller that needs the board of every
-// position walks StartBoard itself rather than calling BoardAt per ply.
+// position uses WalkBoards rather than calling BoardAt per ply.
 func (r *Result) BoardAt(i int) *chess.Board {
 	if r == nil || i < 0 || i >= len(r.Positions) {
 		return nil
@@ -455,6 +460,52 @@ func (r *Result) BoardAt(i int) *chess.Board {
 		b.Apply(m.Move)
 	}
 	return b
+}
+
+// BoardWalk is a cursor over the boards of a Result's positions, for a
+// consumer that needs the board at every ply (FEN output, FEN comments,
+// evaluation, pattern matching): Board is the board of the current
+// position and Next applies the next typed move to it. It owns the
+// invariant that applying Moves[i].Move to the board of Positions[i]
+// yields the board of Positions[i+1], and costs one Apply per ply where
+// a BoardAt per ply would replay the line from its start each time. The
+// zero BoardWalk, which WalkBoards returns for a nil or empty Result,
+// has no boards.
+type BoardWalk struct {
+	board *chess.Board
+	moves []MoveInfo
+	next  int // index into moves of the move Next applies
+}
+
+// WalkBoards returns a cursor at the board of Positions[0]. The cursor
+// owns a copy of the board, so the Result is not mutated by the walk.
+func (r *Result) WalkBoards() BoardWalk {
+	if r == nil || r.start == nil {
+		return BoardWalk{}
+	}
+	return BoardWalk{board: r.start.Copy(), moves: r.Moves}
+}
+
+// Board returns the board of the walk's current position: the start
+// position before the first Next, the last position after Next has run
+// out of moves. It is the walk's own board, returned by every call and
+// advanced by Next, so a caller reads it rather than mutating it. It is
+// nil for a walk with no boards.
+func (w *BoardWalk) Board() *chess.Board {
+	return w.board
+}
+
+// Next applies the next typed move to the walk's board and returns the
+// board of the position reached, Positions[i+1] after the i-th call. It
+// returns nil, leaving the walk at its last position, once the moves are
+// exhausted or when the walk has no boards.
+func (w *BoardWalk) Next() *chess.Board {
+	if w.board == nil || w.next >= len(w.moves) {
+		return nil
+	}
+	w.board.Apply(w.moves[w.next].Move)
+	w.next++
+	return w.board
 }
 
 // FinalBoard returns a copy of the board of the last Position reached (for

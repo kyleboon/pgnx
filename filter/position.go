@@ -303,20 +303,21 @@ func (w *positionWalk) walk(moves []*pgn.Move, r *replay.Result, limit int, pref
 	if r == nil || len(r.Positions) == 0 {
 		return false, "", 0
 	}
-	// Patterns, and a FEN mark comment, need the board itself; it is
-	// walked alongside the positions by applying the replayed moves,
-	// and only when there are patterns to test or FENs to write.
-	var b *chess.Board
-	if !w.pc.Patterns.Empty() || w.mark == "FEN" {
-		b = r.StartBoard()
+	// Patterns need the board itself; it is walked alongside the
+	// positions, one move applied per ply, and only when there are
+	// patterns to test. A FEN mark reads the walked board when there
+	// is one and otherwise builds the board of the one position it
+	// marks, as a line marks at most once.
+	var walk replay.BoardWalk
+	if !w.pc.Patterns.Empty() {
+		walk = r.WalkBoards()
 	}
-	board := func() *chess.Board { return b }
 	p0 := r.Positions[0].PlyNumber()
 	if p0 >= w.startPly {
-		if l, ok := w.pc.matches(r.Positions[0], b); ok {
+		if l, ok := w.pc.matches(r.Positions[0], walk.Board()); ok {
 			matched, label = true, l
 			if w.mark != "" && prefix != nil {
-				*prefix = append([]string{markComment(w.mark, board)}, *prefix...)
+				*prefix = append([]string{w.markText(r, 0, walk.Board())}, *prefix...)
 			}
 		}
 	}
@@ -344,18 +345,25 @@ func (w *positionWalk) walk(moves []*pgn.Move, r *replay.Result, limit int, pref
 			}
 		}
 
-		if b != nil {
-			b.Apply(r.Moves[i].Move)
-		}
+		b := walk.Next()
 		if check && !matched {
 			pos := r.Positions[i+1]
 			if l, ok := w.pc.matches(pos, b); ok {
 				matched, label = true, l
 				if w.mark != "" {
-					moves[i].AddComment(markComment(w.mark, board))
+					moves[i].AddComment(w.markText(r, i+1, b))
 				}
 			}
 		}
 	}
 	return matched, label, i
+}
+
+// markText is the mark comment for Positions[i] of r, whose board is b
+// when the walk carries one and is otherwise built on demand.
+func (w *positionWalk) markText(r *replay.Result, i int, b *chess.Board) string {
+	if b != nil {
+		return markComment(w.mark, b)
+	}
+	return markCommentAt(w.mark, r, i)
 }

@@ -385,17 +385,25 @@ func TestReplayGeneratesLegalMovesOncePerPosition(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			g := parseOne(t, c.moves+" *")
-			rp := newReplayer()
-			r, err := rp.replayLine(g.Moves, chess.NewBoard(), false)
+			var full, targeted int
+			testHookGenerate = func(isFull bool) {
+				if isFull {
+					full++
+				} else {
+					targeted++
+				}
+			}
+			defer func() { testHookGenerate = nil }()
+			r, err := Game(g, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if n, ok := countPlies(r); !ok || n != c.plies {
 				t.Fatalf("replayed %d plies (every variation ok: %v), want %d", n, ok, c.plies)
 			}
-			if rp.full != c.full || rp.targeted != c.targeted {
+			if full != c.full || targeted != c.targeted {
 				t.Errorf("generations = %d full, %d targeted; want %d full, %d targeted",
-					rp.full, rp.targeted, c.full, c.targeted)
+					full, targeted, c.full, c.targeted)
 			}
 		})
 	}
@@ -514,4 +522,60 @@ func sameReplay(a, b *Result) bool {
 		}
 	}
 	return true
+}
+
+// TestWalkBoards pins the cursor over a line's boards for a consumer that
+// needs the board at every ply: Board is the board of the current
+// position, the start at first, and each Next applies the next typed
+// move and returns the board reached, agreeing with BoardAt, until the
+// moves run out, when Next returns nil and Board stays at the last
+// position. A walk that does not escape allocates nothing, where a
+// BoardAt per ply copies and replays the line each time. A nil or
+// empty Result, and a zero BoardWalk, walk nothing.
+func TestWalkBoards(t *testing.T) {
+	g := parseOne(t, "[FEN \"rnbqkbnr/pppp1ppp/8/4p3/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2\"]\n[SetUp \"1\"]\n\n2... exd4 3. c4 dxc3 4. Nxc3 *\n")
+	r, err := Game(g, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := r.WalkBoards()
+	for i := range r.Positions {
+		b := w.Board()
+		if b == nil || b.FEN() != r.BoardAt(i).FEN() {
+			t.Fatalf("position %d: Board = %v, want %s", i, b, r.BoardAt(i).FEN())
+		}
+		next := w.Next()
+		if i+1 < len(r.Positions) {
+			if next == nil || next.FEN() != r.BoardAt(i+1).FEN() {
+				t.Fatalf("position %d: Next = %v, want %s", i, next, r.BoardAt(i+1).FEN())
+			}
+		} else if next != nil {
+			t.Errorf("Next past the last position = %s, want nil", next.FEN())
+		}
+	}
+	if b := w.Board(); b == nil || b.FEN() != r.FinalBoard().FEN() {
+		t.Errorf("Board after the walk = %v, want the final board", b)
+	}
+	if r.StartBoard().FEN() != "rnbqkbnr/pppp1ppp/8/4p3/3PP3/8/PPP2PPP/RNBQKBNR b KQkq d3 0 2" {
+		t.Error("the walk mutated the Result's own start board")
+	}
+
+	if got := testing.AllocsPerRun(20, func() {
+		w := r.WalkBoards()
+		for b := w.Board(); b != nil; b = w.Next() {
+		}
+	}); got != 0 { // the walk's board copy stays on the stack with the walk
+		t.Errorf("a walk allocated %v times, want 0", got)
+	}
+
+	var zero BoardWalk
+	if zero.Board() != nil || zero.Next() != nil || zero.Board() != nil {
+		t.Error("a zero BoardWalk should have no boards")
+	}
+	for _, r := range []*Result{nil, {}} {
+		w := r.WalkBoards()
+		if w.Board() != nil || w.Next() != nil {
+			t.Errorf("WalkBoards of %v should have no boards", r)
+		}
+	}
 }

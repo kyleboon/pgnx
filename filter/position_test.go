@@ -483,3 +483,35 @@ func TestMatchPositionsNilAndPartial(t *testing.T) {
 		t.Error("sanity: after Nf3 Black is to move")
 	}
 }
+
+// TestFENMarkWithoutPatterns pins the FEN mark of a position matched by
+// its hash alone: with no FEN pattern to test there is no board walked
+// alongside the positions, and the comment is still the matched
+// position's own FEN, on a main-line move and on a variation's move.
+func TestFENMarkWithoutPatterns(t *testing.T) {
+	const afterE4E5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"
+	pc := &PositionCriteria{}
+	if err := pc.AddFEN(afterE4E5); err != nil {
+		t.Fatal(err)
+	}
+
+	g, r := replayed(t, "1. e4 e5 2. Nf3 Nc6 *\n")
+	if ok, err := Evaluate(g, r, &Options{Positions: pc, MarkMatches: "FEN"}); err != nil || !ok {
+		t.Fatalf("matched %v err %v", ok, err)
+	}
+	if got := g.Moves[1].Comments(); len(got) != 1 || got[0] != afterE4E5 {
+		t.Errorf("main-line FEN mark = %v, want %q", got, afterE4E5)
+	}
+
+	g, r = replayed(t, "1. d4 (1. e4 e5) 1... d5 *\n")
+	if ok, err := Evaluate(g, r, &Options{Positions: pc, MarkMatches: "FEN"}); err != nil || !ok {
+		t.Fatalf("variation: matched %v err %v", ok, err)
+	}
+	v := g.Moves[0].Variations()[0]
+	if got := v.Moves[1].Comments(); len(got) != 1 || got[0] != afterE4E5 {
+		t.Errorf("variation FEN mark = %v, want %q", got, afterE4E5)
+	}
+	if n := commentsAt(g); len(n) != 0 {
+		t.Errorf("main-line marks after a variation match: %v", n)
+	}
+}

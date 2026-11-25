@@ -56,15 +56,8 @@ func (w *Writer) writeEPDGame(g *pgn.Game, r *replay.Result) error {
 // the start position first, stopping at fn's first error. A nil or empty
 // r has no positions.
 func walkFENs(r *replay.Result, fn func(fen string) error) error {
-	b := r.StartBoard()
-	if b == nil {
-		return nil
-	}
-	if err := fn(b.FEN()); err != nil {
-		return err
-	}
-	for i := range r.Moves {
-		b.Apply(r.Moves[i].Move)
+	w := r.WalkBoards()
+	for b := w.Board(); b != nil; b = w.Next() {
 		if err := fn(b.FEN()); err != nil {
 			return err
 		}

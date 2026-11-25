@@ -6,28 +6,37 @@ import (
 	"github.com/kyleboon/pgnx/replay"
 )
 
-// markComment returns the text of a --markmatches comment for a position:
-// the literal mark, or the position's FEN when the mark is "FEN" (apply.c
-// create_match_comment). board is called only for a FEN mark, so a caller
-// that marks one position passes a replay.Result.BoardAt closure, and
-// one that may mark every ply walks a board alongside the positions and
-// passes that.
-func markComment(mark string, board func() *chess.Board) string {
+// markComment returns the text of a --markmatches comment for the
+// position whose board is b: the literal mark, or b's FEN when the mark
+// is "FEN" (apply.c create_match_comment). b is read only for a FEN
+// mark, so a loop that may mark every ply passes the board of its
+// markWalk, which is nil under any other mark.
+func markComment(mark string, b *chess.Board) string {
 	if mark == "FEN" {
-		return board().FEN()
+		return b.FEN()
 	}
 	return mark
 }
 
-// markBoard returns the board a loop over a line's positions walks for
-// its FEN mark comments: r's start board when mark is "FEN", else nil.
-// The caller applies each replayed move to it before testing the
-// position the move reaches.
-func markBoard(mark string, r *replay.Result) *chess.Board {
-	if mark != "FEN" {
-		return nil
+// markCommentAt is markComment for Positions[i] of r, for a caller that
+// marks at most one position of a line and so walks no board. It is
+// not markComment(mark, r.BoardAt(i)): BoardAt replays the line to i,
+// a cost only a FEN mark should pay.
+func markCommentAt(mark string, r *replay.Result, i int) string {
+	if mark == "FEN" {
+		return r.BoardAt(i).FEN()
 	}
-	return r.StartBoard()
+	return mark
+}
+
+// markWalk returns the board walk a loop over a line's positions
+// advances, once per ply, for its FEN mark comments: a walk of r when
+// mark is "FEN", else a walk with no boards, whose Next is nil.
+func markWalk(mark string, r *replay.Result) replay.BoardWalk {
+	if mark != "FEN" {
+		return replay.BoardWalk{}
+	}
+	return r.WalkBoards()
 }
 
 // matchCheckmate reports whether any main-line move delivered mate
@@ -69,14 +78,12 @@ func matchInsufficient(r *replay.Result) bool {
 func matchNMoveRule(g *pgn.Game, r *replay.Result, n int, mark string, startPly, stop int) bool {
 	matched := false
 	p0 := firstPly(r)
-	b := markBoard(mark, r)
+	walk := markWalk(mark, r)
 	for i := 0; i < stop && i < len(r.Moves); i++ {
 		if i+1 >= len(r.Positions) || i >= len(g.Moves) {
 			break
 		}
-		if b != nil {
-			b.Apply(r.Moves[i].Move)
-		}
+		b := walk.Next()
 		if p0+i < startPly {
 			continue
 		}
@@ -84,7 +91,7 @@ func matchNMoveRule(g *pgn.Game, r *replay.Result, n int, mark string, startPly,
 		if pos.HalfmoveClock >= 2*n {
 			matched = true
 			if mark != "" {
-				g.Moves[i].AddComment(markComment(mark, func() *chess.Board { return b }))
+				g.Moves[i].AddComment(markComment(mark, b))
 			}
 		}
 	}
@@ -120,14 +127,12 @@ func matchRepetition(g *pgn.Game, r *replay.Result, n int, mark string, startPly
 	counts[r.Positions[0].Zobrist]++
 	matched := false
 	p0 := firstPly(r)
-	b := markBoard(mark, r)
+	walk := markWalk(mark, r)
 	for i := 0; i < stop && i < len(r.Moves); i++ {
 		if i+1 >= len(r.Positions) || i >= len(g.Moves) {
 			break
 		}
-		if b != nil {
-			b.Apply(r.Moves[i].Move)
-		}
+		b := walk.Next()
 		if p0+i < startPly {
 			continue
 		}
@@ -136,7 +141,7 @@ func matchRepetition(g *pgn.Game, r *replay.Result, n int, mark string, startPly
 		if counts[pos.Zobrist] >= n {
 			matched = true
 			if mark != "" {
-				g.Moves[i].AddComment(markComment(mark, func() *chess.Board { return b }))
+				g.Moves[i].AddComment(markComment(mark, b))
 			}
 		}
 	}

@@ -49,6 +49,7 @@ archives:
       - README.md
       - MIGRATION.md
       - CONFORMANCE.md
+      - CHANGELOG.md
 
 checksum:
   name_template: checksums.txt
@@ -83,6 +84,8 @@ release:
   prerelease: auto
   draft: false
   footer: |
+    Changes to the Go library API are listed in CHANGELOG.md.
+
     ## Install
 
     ```sh

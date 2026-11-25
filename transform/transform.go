@@ -173,10 +173,9 @@ func cumulativeHash(r *replay.Result) uint64 {
 	if r == nil {
 		return 0
 	}
-	b := r.StartBoard()
+	w := r.WalkBoards()
 	var sum uint64
-	for _, m := range r.Moves {
-		b.Apply(m.Move)
+	for b := w.Next(); b != nil; b = w.Next() {
 		sum += b.WeakHash()
 	}
 	return sum

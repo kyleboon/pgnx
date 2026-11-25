@@ -104,10 +104,10 @@ func (e *emitter) line(moves []*pgn.Move, r *replay.Result, startWhite, blackNee
 		infos = r.Moves
 	}
 	// The evaluation and the FEN comments need the board after each
-	// move; walk it alongside the typed moves.
-	var board *chess.Board
-	if (opts.Evaluation || opts.FENComments) && r != nil {
-		board = r.StartBoard()
+	// move; a walk advances it alongside the typed moves.
+	var walk replay.BoardWalk
+	if opts.Evaluation || opts.FENComments {
+		walk = r.WalkBoards()
 	}
 	startPly := firstPly(baseMoveNumber, startWhite)
 
@@ -156,7 +156,7 @@ func (e *emitter) line(moves []*pgn.Move, r *replay.Result, startWhite, blackNee
 			case *pgn.Variation:
 				if !generated {
 					generated = true
-					if e.generatedComments(board, info, r, i) {
+					if e.generatedComments(&walk, r, i) {
 						blackNeedsNumber = true
 					}
 				}
@@ -174,7 +174,7 @@ func (e *emitter) line(moves []*pgn.Move, r *replay.Result, startWhite, blackNee
 				vi++
 			}
 		}
-		if !generated && e.generatedComments(board, info, r, i) {
+		if !generated && e.generatedComments(&walk, r, i) {
 			blackNeedsNumber = true
 		}
 	}
@@ -183,11 +183,11 @@ func (e *emitter) line(moves []*pgn.Move, r *replay.Result, startWhite, blackNee
 
 // generatedComments writes the comments the run asked pgnx to generate
 // after main-line move i (--evaluation, --fen-comments, --hash-comments),
-// in that order, advancing board, which the evaluation and the FEN
-// comment read; it reports whether it wrote any.
-func (e *emitter) generatedComments(board *chess.Board, info *replay.MoveInfo, r *replay.Result, i int) (wrote bool) {
-	if board != nil && info != nil {
-		board.Apply(info.Move)
+// in that order, advancing walk to the position after the move, which
+// the evaluation and the FEN comment read; it reports whether it wrote
+// any. It is called once per move of the line, so the walk keeps step.
+func (e *emitter) generatedComments(walk *replay.BoardWalk, r *replay.Result, i int) (wrote bool) {
+	if board := walk.Next(); board != nil {
 		if e.opts.Evaluation {
 			e.comment(fmt.Sprintf("%.2f", shannonEvaluation(board)))
 			wrote = true
