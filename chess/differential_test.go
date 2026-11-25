@@ -35,7 +35,7 @@ func differentialCorpora(t *testing.T) []string {
 // the king squares, check, attacks on every square by both colours, the
 // legal-move set, the targeted candidates for every piece type and
 // destination, the castling moves, the mate and material predicates, and
-// the placement key and weak hash against a scan of the oracle's squares.
+// the placement key and weak hash against a scan of the mailbox oracle's squares.
 func TestBitboardAgreesWithMailboxOracle(t *testing.T) {
 	positions := 0
 	for _, path := range differentialCorpora(t) {
@@ -96,10 +96,10 @@ func comparePosition(t *testing.T, path string, game, ply int, b *chess.Board, o
 	if got, want := b.FEN(), ob.FEN(); got != want {
 		fail("FEN = %q, want %q", got, want)
 	}
-	if got, want := b.PlacementKey(), oraclePlacementKey(ob); got != want {
+	if got, want := b.PlacementKey(), mailboxPlacementKey(ob); got != want {
 		fail("PlacementKey = %#x, want %#x", got, want)
 	}
-	if got, want := b.WeakHash(), oracleWeakHash(ob); got != want {
+	if got, want := b.WeakHash(), mailboxWeakHash(ob); got != want {
 		fail("WeakHash = %#x, want %#x", got, want)
 	}
 	for _, c := range []chess.Color{chess.White, chess.Black} {
@@ -170,11 +170,11 @@ func sortedMoves(moves []chess.Move) []chess.Move {
 	return s
 }
 
-// oraclePlacementKey is the Polyglot placement hash of the oracle's
+// mailboxPlacementKey is the Polyglot placement hash of the mailbox oracle's
 // squares by definition: the XOR over occupied squares of the random for
 // (piece kind, square), kinds numbered black pawn 0, white pawn 1, black
 // knight 2 and so on to white king 11, squares 8*rank+file.
-func oraclePlacementKey(ob *mailbox.Board) uint64 {
+func mailboxPlacementKey(ob *mailbox.Board) uint64 {
 	var h uint64
 	for _, sq := range allSquares() {
 		p := ob.PieceAt(sq)
@@ -190,10 +190,10 @@ func oraclePlacementKey(ob *mailbox.Board) uint64 {
 	return h
 }
 
-// oracleWeakHash is pgn-extract's weak_hash_value of the oracle's squares
+// mailboxWeakHash is pgn-extract's weak_hash_value of the mailbox oracle's squares
 // by definition: the XOR of HashTab[file][rank][piece][colour] over
 // occupied squares, colour 1 for White.
-func oracleWeakHash(ob *mailbox.Board) uint64 {
+func mailboxWeakHash(ob *mailbox.Board) uint64 {
 	var h uint64
 	for _, sq := range allSquares() {
 		p := ob.PieceAt(sq)

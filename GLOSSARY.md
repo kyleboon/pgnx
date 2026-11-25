@@ -1,6 +1,6 @@
 # pgnx
 
-A Go port of pgn-extract: a library and CLI that parses, replays, selects, classifies and re-emits chess games in PGN. The C tool is the behavioural oracle; this glossary names the concepts pgnx uses to talk about one game's journey through a run.
+A Go port of pgn-extract: a library and CLI that parses, replays, selects, classifies and re-emits chess games in PGN. The C tool is the oracle for everything a run emits; this glossary names the concepts pgnx uses to talk about one game's journey through a run, and the two board engines behind it.
 
 ## Language
 
@@ -122,3 +122,17 @@ A tag name's place in an emitted game's tag section: the tag roster first, then 
 **Argument file**:
 A file of command-line arguments, one per line, that `@FILE` on the command line stands for. Expanded before the command line is parsed, so it may hold the subcommand, flags, input files or further argument files; it is pgnx's form of pgn-extract's `-A` argsfile and does not share its grammar.
 _Avoid_: argsfile (the C file format), config file, options file
+
+### Engines and oracles
+
+**Oracle**:
+An implementation whose behaviour pgnx is required to reproduce and is tested against, never consulted during a run. Unqualified, the C oracle: pgn-extract, for everything a run emits; the mailbox oracle is the only other one.
+_Avoid_: reference implementation, ground truth
+
+**Bitboard engine**:
+The chess package's board engine, the one every run uses, named for holding the placement as 64-bit masks so that attacks and candidate moves are mask operations rather than square probes. Its one job is to agree with the mailbox oracle on every position.
+_Avoid_: the new engine, the board (that is the position it holds)
+
+**Mailbox oracle**:
+The chess package's previous engine, which held the board one piece per square and probed it square by square as pgn-extract's map.c does, kept only to be compared with the bitboard engine position by position on every engine change. It answers for the chess engine alone; what a run emits is held to the C oracle.
+_Avoid_: mailbox engine, the old engine, the reference engine, the oracle (unqualified, that is the C tool)

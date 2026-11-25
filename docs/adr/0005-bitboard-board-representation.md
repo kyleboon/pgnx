@@ -38,7 +38,7 @@ notice the change; the multiply-add per call is the price of that, and
 
 - **Narrow the probes on the mailbox.** Pin-ray legality for non-king
   moves, a check test that reuses the move just made, slider masks to
-  skip ray walks. Each is bounded and oracle-safe, and together they
+  skip ray walks. Each is bounded and safe for parity with the C tool, and together they
   would have carried the parity target. Rejected because they leave
   the probe itself expensive and add logic that bitboards make
   unnecessary.
@@ -75,7 +75,8 @@ notice the change; the multiply-add per call is the price of that, and
   order (an ambiguous SAN is an error, not a first match); the
   evaluation output counts a promotion once by its queen move, whatever
   the order, and move-generation tests compare sets.
-- The mailbox engine is the oracle for the rewrite. It lives on as
+- The previous engine is the mailbox oracle for the rewrite (GLOSSARY.md).
+  It lives on as
   `chess/internal/mailbox`, imported only by the chess package's
   differential test, which replays every position of the replay bench
   corpus and the golden corpus (main lines and variations,
@@ -83,7 +84,7 @@ notice the change; the multiply-add per call is the price of that, and
   sets, the targeted candidates for every piece type and square,
   `IsAttacked` on every square for both colours, `InCheck`, the king
   squares, the castling moves, the mate and material predicates, `FEN`,
-  and `PlacementKey` and `WeakHash` against a scan of the oracle's
-  squares. Perft gains six Chess960 positions with counts confirmed by
+  and `PlacementKey` and `WeakHash` against a scan of the mailbox
+  oracle's squares. Perft gains six Chess960 positions with counts confirmed by
   Stockfish, which the suite had none of.
 - ADR 0003's baseline table gains a row when the rewrite lands.

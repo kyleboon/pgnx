@@ -1,6 +1,6 @@
 // Package mailbox is the chess package's previous board engine, an
 // [8][8]chess.Piece mailbox probed square by square as pgn-extract's map.c
-// walks its board, kept as the oracle for the bitboard engine (ADR
+// walks its board, kept as the mailbox oracle of the bitboard engine (ADR
 // 0005). It is imported only by the chess package's differential test,
 // which replays corpora with both engines and compares them position by
 // position. It does not maintain hashes; the test computes the
