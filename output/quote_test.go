@@ -4,7 +4,7 @@ import "testing"
 
 // Expected strings are what pgn-extract's output.c emits for the same raw
 // source text: bytes verbatim, escape sequences untouched.
-func TestQuoteTagValueMatchesOracle(t *testing.T) {
+func TestAppendQuotedTagValueMatchesOracle(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"GM x", "\"GM x\""},
 		{"a\tb", "\"a\tb\""},
@@ -14,8 +14,8 @@ func TestQuoteTagValueMatchesOracle(t *testing.T) {
 		{"all \t\\\\\\\"", "\"all \t\\\\\\\"\""},
 	}
 	for _, c := range cases {
-		if got := quoteTagValue(c.in); got != c.want {
-			t.Errorf("quoteTagValue(%q) = %q, want %q", c.in, got, c.want)
+		if got := string(appendQuotedTagValue(nil, c.in)); got != c.want {
+			t.Errorf("appendQuotedTagValue(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

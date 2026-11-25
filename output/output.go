@@ -5,7 +5,6 @@ package output
 import (
 	"fmt"
 	"io"
-	"sort"
 
 	"github.com/kyleboon/pgnx/pgn"
 	"github.com/kyleboon/pgnx/replay"
@@ -87,7 +86,7 @@ func ParseFormat(s string) (Format, error) {
 
 // sevenTagRoster is the fixed order and default value of the mandatory PGN
 // header tags, per the STR (Seven Tag Roster).
-var sevenTagRoster = []struct {
+var sevenTagRoster = [7]struct {
 	name  string
 	deflt string
 }{
@@ -157,6 +156,13 @@ func (r *TagRegistry) ObserveName(name string) {
 	if _, ok := r.index[name]; !ok {
 		r.index[name] = len(r.index)
 	}
+}
+
+// indexOf returns name's first-seen index, registering it first when it
+// is new.
+func (r *TagRegistry) indexOf(name string) int {
+	r.ObserveName(name)
+	return r.index[name]
 }
 
 // Observe registers every tag name of g, in order.
@@ -252,6 +258,11 @@ type Writer struct {
 	// WriteGame knows whether to open it or separate the games and Close
 	// whether to end it. Unused outside JSON output.
 	games int
+	// buf and rest are writeTags' scratch space, reused across games so
+	// a game's tag section allocates nothing: buf holds the tag line
+	// being built, rest the game's non-roster tags being ordered.
+	buf  []byte
+	rest []rankedTag
 }
 
 // NewWriter returns a Writer that writes rendered games to w according to
@@ -354,17 +365,72 @@ func (w *Writer) writeMovetextGame(g *pgn.Game, r *replay.Result, opts Options) 
 	return err
 }
 
+// tagRank is the fixed emission rank of every tag name the C oracle
+// knows: the seven roster tags first (in sevenTagRoster order), then
+// wellKnownTagOrder, then predefinedTrailingTags. A name the oracle does
+// not know ranks after all of them, by its TagRegistry index (see
+// writeTags). Built once, so deciding a tag's place costs one lookup per
+// tag per game and no per-game set.
+var tagRank = func() map[string]int {
+	m := make(map[string]int, len(sevenTagRoster)+len(wellKnownTagOrder)+len(predefinedTrailingTags))
+	add := func(name string) {
+		// writeTags relies on equal ranks meaning one name repeated, so
+		// a name listed twice across the three tables is a bug here.
+		if _, dup := m[name]; dup {
+			panic("output: tag " + name + " ranked twice")
+		}
+		m[name] = len(m)
+	}
+	for _, rt := range sevenTagRoster {
+		add(rt.name)
+	}
+	for _, name := range wellKnownTagOrder {
+		add(name)
+	}
+	for _, name := range predefinedTrailingTags {
+		add(name)
+	}
+	return m
+}()
+
+// unknownTagRank is the rank of the first tag name the oracle does not
+// know; an unknown tag ranks unknownTagRank plus its registry index.
+var unknownTagRank = len(tagRank)
+
+// rosterFENTags are the tags a game with a FEN tag keeps under
+// SevenTagRoster, in output.c print_algebraic_game's order.
+var rosterFENTags = []string{"Variant", "SetUp", "FEN"}
+
+// rankedTag is one non-roster tag of the game being written with its
+// emission rank; writeTags sorts a game's rankedTags into output order.
+type rankedTag struct {
+	rank        int
+	name, value string
+}
+
 // writeTag prints one tag line: a PGN tag pair, or under JSON output the
 // tag as an object member, with the trailing comma the C tool writes
 // after every one (output.c output_tag). It is the only place a tag
-// reaches the output, so pgn-extract's quoting (see quoteTagValue)
-// applies everywhere.
+// reaches the output, so pgn-extract's quoting (see appendQuotedTagValue)
+// applies everywhere. The line is built in the Writer's scratch buffer
+// and reaches w in one Write.
 func (w *Writer) writeTag(name, value string) error {
+	b := w.buf[:0]
 	if w.opts.JSON {
-		_, err := fmt.Fprintf(w.w, "\"%s\" : %s,\n", name, quoteTagValue(value))
-		return err
+		b = append(b, '"')
+		b = append(b, name...)
+		b = append(b, `" : `...)
+		b = appendQuotedTagValue(b, value)
+		b = append(b, ",\n"...)
+	} else {
+		b = append(b, '[')
+		b = append(b, name...)
+		b = append(b, ' ')
+		b = appendQuotedTagValue(b, value)
+		b = append(b, "]\n"...)
 	}
-	_, err := fmt.Fprintf(w.w, "[%s %s]\n", name, quoteTagValue(value))
+	w.buf = b
+	_, err := w.w.Write(b)
 	return err
 }
 
@@ -379,6 +445,9 @@ func (w *Writer) writeTag(name, value string) error {
 // exactly that explicit tag list is emitted, in the order given, using the
 // game's value when present (no default substitution for non-roster
 // names).
+//
+// A tag name the game carries more than once is emitted once, with its
+// last value, as pgn.Game.Tag reads it.
 func (w *Writer) writeTags(g *pgn.Game) error {
 	if len(w.opts.Roster) > 0 {
 		for _, name := range w.opts.Roster {
@@ -390,23 +459,16 @@ func (w *Writer) writeTags(g *pgn.Game) error {
 		return nil
 	}
 
-	rosterSet := make(map[string]bool, len(sevenTagRoster))
-	for _, rt := range sevenTagRoster {
-		rosterSet[rt.name] = true
-		value, ok := g.Tag(rt.name)
-		if !ok {
-			// A present-but-empty roster tag is preserved as ""; only a
-			// genuinely missing tag gets the standard default. The Result
-			// value is written as given: its normalisation is the
-			// pipeline's job, before the game reaches the writer.
-			value = rt.deflt
-		}
-		if err := w.writeTag(rt.name, value); err != nil {
-			return err
-		}
-	}
-
 	if w.opts.SevenTagRoster {
+		for _, rt := range sevenTagRoster {
+			value, ok := g.Tag(rt.name)
+			if !ok {
+				value = rt.deflt
+			}
+			if err := w.writeTag(rt.name, value); err != nil {
+				return err
+			}
+		}
 		// The C oracle appends the ECO tags after output_STR when
 		// classification is on; a tag absent from the game is skipped.
 		for _, name := range w.opts.RosterExtras {
@@ -422,7 +484,7 @@ func (w *Writer) writeTags(g *pgn.Game) error {
 		// Variant, SetUp and FEN (in that order, each if present) so the
 		// movetext stays replayable.
 		if _, hasFEN := g.Tag("FEN"); hasFEN {
-			for _, name := range []string{"Variant", "SetUp", "FEN"} {
+			for _, name := range rosterFENTags {
 				value, ok := g.Tag(name)
 				if !ok {
 					continue
@@ -435,52 +497,62 @@ func (w *Writer) writeTags(g *pgn.Game) error {
 		return nil
 	}
 
-	// rosterSet doubles as the "already emitted" set: well-known tags
-	// print next, in the C oracle's fixed order, regardless of where they
-	// appeared in the source.
-	for _, name := range wellKnownTagOrder {
-		value, ok := g.Tag(name)
-		if !ok {
-			continue
-		}
-		rosterSet[name] = true
-		if err := w.writeTag(name, value); err != nil {
-			return err
-		}
+	// One pass over the game's tags places each by rank: a roster tag
+	// into its fixed slot, every other tag into rest, where unknown names
+	// take their run-wide first-seen index (output.c emits leftovers by
+	// tag index, assigned on first sight). A later occurrence of a roster
+	// name overwrites the slot, so the last value wins as in pgn.Game.Tag.
+	var roster [len(sevenTagRoster)]struct {
+		value string
+		ok    bool
 	}
-
-	// Predefined-but-unordered oracle tags print next, in their fixed
-	// (tag-index) order.
-	for _, name := range predefinedTrailingTags {
-		value, ok := g.Tag(name)
-		if !ok {
-			continue
-		}
-		rosterSet[name] = true
-		if err := w.writeTag(name, value); err != nil {
-			return err
-		}
-	}
-
-	// Any remaining (unrecognized) tags print afterward, in the order the
-	// run first saw their names (output.c emits leftovers by tag index).
-	w.opts.Tags.Observe(g)
-	var rest []pgn.Tag
+	rest := w.rest[:0]
 	for _, t := range g.Tags {
-		if rosterSet[t.Name] {
+		rank, known := tagRank[t.Name]
+		if known && rank < len(roster) {
+			roster[rank].value, roster[rank].ok = t.Value, true
 			continue
 		}
-		rosterSet[t.Name] = true
-		value, _ := g.Tag(t.Name)
-		rest = append(rest, pgn.Tag{Name: t.Name, Value: value})
+		if !known {
+			rank = unknownTagRank + w.opts.Tags.indexOf(t.Name)
+		}
+		rest = append(rest, rankedTag{rank: rank, name: t.Name, value: t.Value})
 	}
-	sort.SliceStable(rest, func(i, j int) bool {
-		return w.opts.Tags.index[rest[i].Name] < w.opts.Tags.index[rest[j].Name]
-	})
-	for _, t := range rest {
-		if err := w.writeTag(t.Name, t.Value); err != nil {
+
+	for i, rt := range sevenTagRoster {
+		// A present-but-empty roster tag is preserved as ""; only a
+		// genuinely missing tag gets the standard default. The Result
+		// value is written as given: its normalisation is the
+		// pipeline's job, before the game reaches the writer.
+		value := rt.deflt
+		if roster[i].ok {
+			value = roster[i].value
+		}
+		if err := w.writeTag(rt.name, value); err != nil {
 			return err
 		}
 	}
-	return nil
+
+	// Stable insertion sort by rank: a game carries a handful of
+	// non-roster tags, so a few swaps beat a library sort's setup and
+	// allocate nothing. Equal ranks are one name repeated (tagRank's
+	// builder guarantees it); the emission loop keeps the last of such a
+	// run.
+	for i := 1; i < len(rest); i++ {
+		for j := i; j > 0 && rest[j-1].rank > rest[j].rank; j-- {
+			rest[j-1], rest[j] = rest[j], rest[j-1]
+		}
+	}
+	var err error
+	for i, t := range rest {
+		if i+1 < len(rest) && rest[i+1].rank == t.rank {
+			continue
+		}
+		if err = w.writeTag(t.name, t.value); err != nil {
+			break
+		}
+	}
+	clear(rest)
+	w.rest = rest[:0]
+	return err
 }

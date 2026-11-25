@@ -116,6 +116,9 @@ _Avoid_: writer (the thing that renders), sink
 **Tag roster**:
 The seven standard tags every emitted game carries in fixed order, with defaults supplied when the game lacks them.
 
+**Tag rank**:
+A tag name's place in an emitted game's tag section: the tag roster first, then the tags pgn-extract knows in its fixed order, then every other name in the order the run first saw it. Fixed per name, so a game's tags are ordered by rank alone, and a name a game repeats is emitted once, with its last value.
+
 **Argument file**:
 A file of command-line arguments, one per line, that `@FILE` on the command line stands for. Expanded before the command line is parsed, so it may hold the subcommand, flags, input files or further argument files; it is pgnx's form of pgn-extract's `-A` argsfile and does not share its grammar.
 _Avoid_: argsfile (the C file format), config file, options file
