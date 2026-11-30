@@ -1,0 +1,32 @@
+[Event "Sibling variations"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "?"]
+[Black "?"]
+[Result "1-0"]
+
+1. e2e4 e7e5 (1... c7c5 2. g1f3 d7d6 (2... b8c6 3. f1b5 g7g6) (2... e7e6 3.
+d2d4 c5d4 4. f3d4) 3. d2d4 c5d4 4. f3d4 g8f6 5. b1c3) (1... e7e6 2. d2d4
+d7d5 3. b1c3 f8b4 4. e4e5 c7c5) (1... c7c6 2. d2d4 d7d5 3. e4d5 c6d5) 2.
+g1f3 (2. f2f4 e5f4 3. g1f3 g7g5) (2. f1c4 g8f6 (2... f8c5 3. d1h5 d8e7) 3.
+d2d3) 2... b8c6 3. f1c4 (3. f1b5 a7a6 4. b5a4 (4. b5c6 d7c6 5. e1g1) 4...
+g8f6 5. e1g1) (3. d2d4 e5d4 4. f3d4) 3... g8f6 (3... f8c5 4. b2b4 c5b4 5.
+c2c3) (3... c6d4 4. f3e5 d8g5 5. e5f7 g5g2 6. h1f1 g2e4+ 7. c4e2 d4f3#) 4.
+f3g5 d7d5 5. e4d5 f6d5 (5... c6a5 6. c4b5+ c7c6 7. d5c6 b7c6) (5... c6d4 6.
+c2c3 b7b5) 6. g5f7 e8f7 7. d1f3+ f7e6 8. b1c3 1-0
+
+[Event "Sibling variations from a set-up position"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "?"]
+[White "?"]
+[Black "?"]
+[Result "*"]
+[SetUp "1"]
+[FEN "r3k2r/pppq1ppp/2n2n2/3pp3/3PP3/2N2N2/PPPQ1PPP/R3K2R w KQkq - 0 9"]
+
+9. e1c1 (9. e1g1 e8c8 (9... e8g8 10. d4e5 f6e4) 10. e4d5) (9. d4e5 f6e4 10.
+c3e4 d5e4 11. d2d7+ e8d7) (9. e4d5 f6d5 10. c3d5 d7d5) 9... e8c8 (9... e8g8
+10. e4d5) (9... e5d4 10. f3d4 c6d4 11. d2d4) *
+

@@ -774,3 +774,52 @@ func TestGoldenConformanceNAGComments(t *testing.T) {
 			firstDiff(got, want))
 	}
 }
+
+// TestSiblingVariationsConformance covers a move with several variations, and
+// variations nested inside them, in the renderings that need the replay of
+// every variation: lalg writes each move from its replayed squares and
+// --fen-comments a position after each move. A SAN run renders a variation
+// from the source text whether or not its replay succeeded, so a replay fault
+// confined to variations (a second sibling replayed from the first one's
+// state, say) passes every SAN row and the default scripts/twicdiff.sh run.
+// There is no target for this in the C repo's test/Makefile, so the input
+// lives in testdata/variations rather than the vendored golden/infiles. The
+// expected outputs were generated with the C binary, by the command above
+// each row.
+func TestSiblingVariationsConformance(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		args   []string
+		oracle string
+	}{
+		// pgn-extract -Wlalg -osibling-variations-lalg-out.pgn --quiet sibling-variations.pgn
+		{"lalg", []string{"convert", "-f", "lalg"}, "sibling-variations-lalg-out.pgn"},
+		// pgn-extract --fencomments -osibling-variations-fencomments-out.pgn --quiet sibling-variations.pgn
+		{"fen-comments", []string{"convert", "--fen-comments"}, "sibling-variations-fencomments-out.pgn"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			outFile := filepath.Join(t.TempDir(), "out.pgn")
+			args := append(append([]string{}, c.args...),
+				"--quiet", "-o", outFile,
+				filepath.Join("testdata", "variations", "sibling-variations.pgn"))
+			root := NewRootCmd()
+			var errb bytes.Buffer
+			root.SetErr(&errb)
+			if err := runRoot(root, args); err != nil {
+				t.Fatalf("pgnx %v: %v\n%s", args, err, errb.String())
+			}
+			got, err := os.ReadFile(outFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := os.ReadFile(filepath.Join("testdata", "variations", c.oracle))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("output differs from C oracle %s\n--- first divergence ---\n%s",
+					c.oracle, firstDiff(got, want))
+			}
+		})
+	}
+}

@@ -34,6 +34,12 @@ PGNX_CMD=filter C_FLAGS='-TpFischer' PGNX_FLAGS='--player Fischer' scripts/difft
 scripts/twicdiff.sh [pgn-dir] [out-dir]   # defaults twic/twic/pgn, twic/diff
 # twicdiff takes PGNX_CMD/C_FLAGS/PGNX_FLAGS like difftest, e.g.
 # PGNX_CMD=dedupe C_FLAGS='-D' scripts/twicdiff.sh twic/twic/pgn twic/diff-dedupe
+# The SAN pass writes a variation from its source text even when its replay
+# failed; after a change to replay or move generation also run the
+# replay-dependent pass (a FEN comment after every move, plus the variation
+# fixtures of cmd/pgnx/testdata/variations, TWIC having almost no variations;
+# into twic/diff-replay):
+REPLAY=1 scripts/twicdiff.sh
 # Streaming check (ADR 0003): stream N GB of TWIC (default 2) on stdin through
 # pgnx and the C binary, report wall time, MB/s and peak RSS for both, plus a pgnx --jobs row (JOBS, default 4); slow:
 scripts/bigstream.sh [size-gb] [pgn-dir]   # e.g. scripts/bigstream.sh 0.05 for a smoke test
