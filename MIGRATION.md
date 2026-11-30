@@ -58,7 +58,7 @@ Notes:
   equivalent: the C tool is single-threaded. It replays and judges games
   on N goroutines while reading, routing and writing stay in input order,
   so the output, the diagnostics and the exit code are those of
-  `--jobs 1`. The games in flight are bounded (eight per job), so memory
+  `--jobs 1`. N above the number of CPUs is lowered to it. The games in flight are bounded (eight per job), so memory
   stays bounded by that window of games, never by the input; the
   collector runs less eagerly under `--jobs` (as `GOGC=400`, unless `GOGC`
   is set), which costs about 14 MB of resident memory. Reading and writing each keep a thread of

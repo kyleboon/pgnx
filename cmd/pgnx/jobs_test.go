@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -164,5 +165,21 @@ func TestJobsMustBePositive(t *testing.T) {
 	_, stderr, code := runCLI(t, fools, "convert", "--jobs", "0")
 	if code != 1 || !strings.Contains(stderr, "--jobs must be at least 1") {
 		t.Errorf("exit %d, stderr %q; want exit 1 naming --jobs", code, stderr)
+	}
+}
+
+// TestJobsAreCappedAtTheCPUs: a run never uses more jobs than the
+// machine has CPUs, whatever --jobs asks for.
+func TestJobsAreCappedAtTheCPUs(t *testing.T) {
+	cmd := newConvertCmd()
+	if err := cmd.Flags().Set("jobs", "1000000"); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := jobsOption(cmd)
+	if err != nil || jobs != runtime.NumCPU() {
+		t.Errorf("jobsOption = %d, %v; want %d", jobs, err, runtime.NumCPU())
+	}
+	if out, _, code := runCLI(t, fools, "convert", "--quiet", "--jobs", "1000000"); code != 0 || !strings.Contains(out, "Qh4# 0-1") {
+		t.Errorf("exit %d, output %q", code, out)
 	}
 }

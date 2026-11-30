@@ -57,6 +57,22 @@ _Avoid_: dispatch, callback
 A command's judgement on one game once it has been routed and written: the faults the report logs and counts against it, and whether the run stops after it. The outcome is the pipeline's; the verdict is the command's.
 _Avoid_: result, status (that is the disposition)
 
+### Parallel runs
+
+**Job**:
+One of the `--jobs N` workers that run the pipeline on games at the same time. A run never uses more jobs than the machine has CPUs; one job is the plain sequential run.
+_Avoid_: thread, worker count
+
+**Stage / emit**:
+The two halves of the per-game sequence under jobs. Staging a game is the order-free half, done by any job: note its tag names as parsed and run the pipeline. Emitting it is the ordered half, done in input order by the command alone: the tag registry observes it, then it is routed, written and reported. (A pipeline stage, ADR 0002, is one step inside the pipeline; staging runs all of them.)
+
+**Game in flight**:
+A game that has been read and not yet emitted.
+
+**Window**:
+The most games that may be in flight at once, a fixed number per job. It is what keeps a parallel run's memory bounded by games rather than by the input: when the window is full the run reads no further.
+_Avoid_: queue, buffer
+
 ### Dispositions
 
 **Rejected game**:

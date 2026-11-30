@@ -4,6 +4,7 @@ import (
 	"errors"
 	"iter"
 	"os"
+	"runtime"
 	"runtime/debug"
 
 	"github.com/kyleboon/pgnx/pipeline"
@@ -21,10 +22,12 @@ const windowPerJob = 8
 // cross-game state (convert and filter; dedupe --same-setup must
 // Process in game order, pipeline.Config.Criteria).
 func addJobsFlag(cmd *cobra.Command) {
-	cmd.Flags().Int("jobs", 1, "replay and judge games on N goroutines; the output, the diagnostics and the exit code are those of --jobs 1")
+	cmd.Flags().Int("jobs", 1, "replay and judge games on N goroutines, at most one per CPU; the output, the diagnostics and the exit code are those of --jobs 1")
 }
 
-// jobsOption reads --jobs; a command without the flag runs one job.
+// jobsOption reads --jobs; a command without the flag runs one job. A
+// run never uses more jobs than the machine has CPUs: past that the
+// workers only take turns, and each job costs a window of games.
 func jobsOption(cmd *cobra.Command) (int, error) {
 	if cmd.Flags().Lookup("jobs") == nil {
 		return 1, nil
@@ -33,7 +36,7 @@ func jobsOption(cmd *cobra.Command) (int, error) {
 	if jobs < 1 {
 		return 0, errors.New("--jobs must be at least 1")
 	}
-	return jobs, nil
+	return min(jobs, runtime.NumCPU()), nil
 }
 
 // jobsGCPercent is the collector's target under --jobs unless GOGC says
