@@ -75,15 +75,21 @@ func (rep *runReport) record(it Item, v gameVerdict) {
 // items go straight to the report.
 func (rep *runReport) each(seq iter.Seq[Item], fn func(it Item) gameVerdict) {
 	for it := range seq {
-		var v gameVerdict
-		if it.Err == nil {
-			v = fn(it)
-		}
-		rep.record(it, v)
-		if v.Stop {
+		if !rep.step(it, fn) {
 			return
 		}
 	}
+}
+
+// step is one turn of each: fn's verdict on it (none for an Err item)
+// is recorded, and step reports whether the run goes on.
+func (rep *runReport) step(it Item, fn func(it Item) gameVerdict) bool {
+	var v gameVerdict
+	if it.Err == nil {
+		v = fn(it)
+	}
+	rep.record(it, v)
+	return !v.Stop
 }
 
 // fail records a failure of the run that is not a game's: an input that

@@ -27,6 +27,7 @@ func newConvertCmd() *cobra.Command {
 
 	addOutputFlags(cmd)
 	addECOFlags(cmd)
+	addJobsFlag(cmd)
 	return cmd
 }
 

@@ -30,6 +30,7 @@ colour.`,
 	}
 	addOutputFlags(cmd)
 	addECOFlags(cmd)
+	addJobsFlag(cmd)
 	addCriteriaFlags(cmd)
 	return cmd
 }

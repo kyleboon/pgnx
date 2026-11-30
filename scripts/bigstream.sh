@@ -14,6 +14,9 @@
 #   C_BIN   C pgn-extract binary (default ~/code/pgn-extract/build/bin/pgn-extract)
 #   GO_BIN  pgnx binary (default ./pgnx, built if missing)
 #   FMT     output format (default san)
+#   JOBS    also measure pgnx with --jobs N (default 4; 1 skips the row).
+#           The single-job row stays the ADR 0003 comparison: --jobs is
+#           a bonus on top of it.
 #
 # Output goes to /dev/null; diagnostics are discarded. Not part of go test:
 # it takes minutes (pgnx streams about 34 MB/s at the 2026-11-25 baseline,
@@ -28,11 +31,13 @@
 #   2026-11-23: C 15.7 s / 14.8 MB/s / 2.9 MB RSS; pgnx  7.8 s / 29.9 MB/s / 14.1 MB RSS (perf.5, pooled replayer, per-line SAN text)
 #   2026-11-25: C 15.8 s / 14.7 MB/s / 2.9 MB RSS; pgnx  6.9 s / 33.8 MB/s / 14.3 MB RSS (perf.7, tag lines appended to a scratch buffer, fixed tag ranks)
 #   2026-11-25: C 15.7 s / 14.8 MB/s / 2.9 MB RSS; pgnx  6.9 s / 33.8 MB/s / 14.0 MB RSS (perf.10, int8 squares, int32 position clocks)
+#   2026-11-30: C 16.4 s / 14.2 MB/s / 2.9 MB RSS; pgnx  6.9 s / 33.8 MB/s / 14.3 MB RSS; pgnx --jobs 4  2.2 s / 106 MB/s / 28.1 MB RSS (perf.2)
 set -euo pipefail
 
 C_BIN="${C_BIN:-$HOME/code/pgn-extract/build/bin/pgn-extract}"
 GO_BIN="${GO_BIN:-./pgnx}"
 FMT="${FMT:-san}"
+JOBS="${JOBS:-4}"
 SIZE_GB="${1:-2}"
 PGN_DIR="${2:-twic/twic/pgn}"
 
@@ -89,6 +94,7 @@ measure() {
   secs=$(awk -v s="$start" -v e="$end" 'BEGIN{printf "%.1f", e - s}')
   awk -v l="$label" -v s="$secs" -v b="$total" -v r="${rss_kb:-0}" \
     'BEGIN{printf "%-12s %8.1f s  %7.1f MB/s  peak RSS %6.1f MB\n", l, s, (s > 0 ? b / 1000000 / s : 0), r / 1024}'
+  last_secs="$secs"
 }
 
 case "$FMT" in
@@ -96,3 +102,9 @@ case "$FMT" in
   *)   measure pgn-extract "$C_BIN" -W"$FMT" --quiet -o/dev/null ;;
 esac
 measure pgnx "$GO_BIN" convert --quiet -f "$FMT" -o /dev/null
+if [ "$JOBS" -gt 1 ]; then
+  one_job="$last_secs"
+  measure "pgnx jobs=$JOBS" "$GO_BIN" convert --quiet -f "$FMT" -o /dev/null --jobs "$JOBS"
+  awk -v a="$one_job" -v b="$last_secs" -v j="$JOBS" \
+    'BEGIN{printf "--jobs %d speedup over one job: %.2fx\n", j, (b > 0 ? a / b : 0)}'
+fi

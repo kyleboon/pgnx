@@ -109,6 +109,11 @@ type run struct {
 	// close.
 	closers   []io.Closer
 	logCloser io.Closer
+	// jobs is --jobs: above 1, exec stages games on that many goroutines
+	// (ahead) and emits them in input order.
+	jobs int
+	// one is the staged game of the one-job sequence (game).
+	one staged
 }
 
 // newRun does the setup shared by convert, filter and split from the
@@ -149,8 +154,18 @@ func newRunTo(cmd *cobra.Command, criteria *filter.Options, open func(*run) (des
 	keepBroken, _ := flags.GetBool("keep-broken")
 	allowNullMoves, _ := flags.GetBool("allow-null-moves")
 	quiet, _ := flags.GetBool("quiet")
+	jobs, err := jobsOption(cmd)
+	if err != nil {
+		return nil, err
+	}
 
-	r := &run{cmd: cmd, quiet: quiet, route: routeAll}
+	if jobs > 1 && criteria != nil && criteria.SameSetup != nil {
+		// pipeline.Config.Criteria: SameSetup remembers the games before
+		// this one, so Process must then run in game order.
+		return nil, errors.New("--jobs cannot be combined with --same-setup")
+	}
+
+	r := &run{cmd: cmd, quiet: quiet, route: routeAll, jobs: jobs}
 	r.logW, r.logCloser, err = logWriter(cmd)
 	if err != nil {
 		return nil, err
@@ -263,18 +278,44 @@ func (r *run) finish(err error) error {
 
 // game is the per-game sequence: observe the game's tags (before anything
 // is written, so unrecognised tags order as the oracle's do), run the
-// pipeline, route the outcome, write. The verdict carries the outcome's
+// pipeline, route the outcome, write. It is stage then emit, which a
+// --jobs run calls apart (ahead).
+func (r *run) game(it Item) gameVerdict {
+	r.one.it = it
+	r.stage(&r.one)
+	return r.emit(&r.one)
+}
+
+// stage is the order-free half of the per-game sequence: it notes the
+// tag names the registry is to observe, then runs the pipeline. It
+// touches only s and read-only run state, so a --jobs run calls it on
+// several goroutines at once.
+func (r *run) stage(s *staged) {
+	g := s.it.Game
+	s.names = s.names[:0]
+	for _, t := range g.Tags {
+		s.names = append(s.names, t.Name)
+	}
+	s.o = r.pipe.Process(g)
+}
+
+// emit is the ordered half, called in game order from one goroutine:
+// the registry observes the game's tags as parsed, at the point the
+// one-job sequence observes them (after every earlier game was written,
+// since writing a game registers the tags the pipeline gave it), then
+// the outcome is routed and written. The verdict carries the outcome's
 // faults (the reason a Rejected game is emitted nowhere; a Broken game's
 // replay failure and any warnings of a game that was emitted) or the
 // failure of writing it, and the route's stop.
-func (r *run) game(it Item) gameVerdict {
-	g := it.Game
-	r.tags.Observe(g)
-	o := r.pipe.Process(g)
+func (r *run) emit(s *staged) gameVerdict {
+	for _, name := range s.names {
+		r.tags.ObserveName(name)
+	}
+	o := s.o
 	if o.Status == pipeline.Rejected {
 		return gameVerdict{Errors: o.Faults()}
 	}
-	d := r.route(it, o)
+	d := r.route(s.it, o)
 	if err := r.write(d, o); err != nil {
 		return gameVerdict{Errors: []error{err}, Stop: d.stop}
 	}
@@ -325,7 +366,8 @@ func (r *run) write(d decision, o pipeline.Outcome) error {
 	return nil
 }
 
-// exec reads every game from args (or stdin) through game, closes the
+// exec reads every game from args (or stdin) through game (or, under
+// --jobs, through stage on the workers and emit in input order), closes the
 // destinations, prints the summary line and returns the report's exit
 // decision: errProblems (exit 2) when any game failed, an input could
 // not be read or a destination could not be closed (a buffered
@@ -333,7 +375,15 @@ func (r *run) write(d decision, o pipeline.Outcome) error {
 func (r *run) exec(args []string) error {
 	rep := newRunReport(r.logW, r.logW)
 	rep.quiet = r.quiet
-	rep.each(games(args, r.cmd.InOrStdin(), parserOptions(r.cmd)), r.game)
+	seq := games(args, r.cmd.InOrStdin(), parserOptions(r.cmd))
+	if r.jobs > 1 {
+		defer relaxGC()()
+		ahead(seq, r.jobs, windowPerJob*r.jobs, r.stage, func(s *staged) bool {
+			return rep.step(s.it, func(Item) gameVerdict { return r.emit(s) })
+		})
+	} else {
+		rep.each(seq, r.game)
+	}
 	if err := r.closeDestinations(); err != nil {
 		rep.fail(err)
 	}

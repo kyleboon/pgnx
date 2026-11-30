@@ -54,6 +54,18 @@ Notes:
 - pgn-extract's diagnostics (per-game errors, the run summary) go to
   stderr by default, or to a file with `-l`/`-L`. pgnx's equivalent is
   `--log FILE`; wording differs from the C tool (see CONFORMANCE.md).
+- `--jobs N` (on `convert` and `filter`, default 1) has no pgn-extract
+  equivalent: the C tool is single-threaded. It replays and judges games
+  on N goroutines while reading, routing and writing stay in input order,
+  so the output, the diagnostics and the exit code are those of
+  `--jobs 1`. The games in flight are bounded (eight per job), so memory
+  stays bounded by that window of games, never by the input; the
+  collector runs less eagerly under `--jobs` (as `GOGC=400`, unless `GOGC`
+  is set), which costs about 14 MB of resident memory. Reading and writing each keep a thread of
+  their own, so the gain levels off at the scanner's speed, about
+  `--jobs 2` on plain conversion. `dedupe`, `split` and `validate` do not
+  take it. After a `--stop-after` the run may have read up to a window of
+  games past the last one written.
 
 ## Selection flags (Phase 2 scope: `pgnx filter`)
 

@@ -2,7 +2,7 @@
 
 Status: accepted (2026-11-02); amended 2026-11-12 (pgnx-perf.1.6), 2026-11-13 (pgnx-perf.3,
 pgnx-perf.4, pgnx-perf.9), 2026-11-19 (pgnx-perf.6), 2026-11-23 (pgnx-perf.5) and 2026-11-25
-(pgnx-perf.7 and pgnx-perf.10), baseline table and follow-up tickets below
+(pgnx-perf.7 and pgnx-perf.10) and 2026-11-30 (pgnx-perf.2), baseline table and follow-up tickets below
 
 pgnx must process PGN inputs of 30 GB and more. Two constraints follow that
 the code cannot show on its own, so they are recorded here and checked by
@@ -79,6 +79,28 @@ stream and reports peak RSS and throughput for both.
    `int8` (a `chess.Move` is 7 bytes from 40, a `MoveInfo` 32 from 64) and
    `Position`'s clocks are `int32` (32 bytes from 40).
 
+   `--jobs N` (pgnx-perf.2, done 2026-11-30, on `convert` and `filter`)
+   is the bonus on top of that table, never a row in it. A reader
+   goroutine scans games into a window of eight slots per job, N workers
+   run `pipeline.Process`, and the command's goroutine observes, routes
+   and writes in input order, so the output, diagnostics and exit code
+   are those of `--jobs 1` (`TestJobsOutputIdenticalOverGoldenInputs`)
+   and constraint 1 holds with "the largest game" read as "the window of
+   games" (`TestJobsReadAheadIsBoundedByABlockedDestination`: a blocked
+   destination stops the reader a window ahead). Measured on 2026-11-30
+   over the same slice (`scripts/bigstream.sh 0.232960652`, which now
+   adds a `--jobs` row, `JOBS`, default 4): 6.9 s, 33.8 MB/s, 14.3 MB RSS
+   at one job; 2.2 s, 106 MB/s, 28.1 MB RSS at `--jobs 4`, and no slower
+   (2.1 s) at `--jobs 2`, because the scanner, alone on its goroutine, is
+   then the limit (1.84 s for the slice). Two things besides the pool
+   were needed to get there. The queues between the reader, the workers
+   and the emitting goroutine are buffered to the window: with an unbuffered hand-off per
+   game the run levelled off at 5.1 s, its time spent parking and waking
+   goroutines. And the collector's target is 400 under `--jobs` unless
+   `GOGC` is set: the live heap is a few games, so at 100 the collector
+   ran every 4 MB allocated and `--jobs 4` took 3.4 s; the larger target
+   is the 14 MB of extra RSS.
+
 ## Consequences
 
 - Output destinations are buffered once per run and flushed at close.
@@ -86,4 +108,4 @@ stream and reports peak RSS and throughput for both.
   property in the game iterator; RSS assertions stay out of `go test`.
 - A performance epic, sequenced after the `replay.Position` rework, owns the
   move-generation redesign (done 2026-11-12), the hashing and check-detection
-  follow-ups, and the parallel runner.
+  follow-ups, and the parallel runner (`--jobs`, done 2026-11-30).
